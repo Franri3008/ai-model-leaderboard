@@ -12,6 +12,7 @@
     "claude": { "label": "Anthropic", "city": "sf", "country": "US" },
     "gpt": { "label": "OpenAI", "city": "sf", "country": "US" },
     "meta": { "label": "Meta", "city": "sf", "country": "US" },
+    "thinkingmachines": { "label": "Thinking Machines", "city": "sf", "country": "US" },
     "grok": { "label": "xAI", "city": "sj", "country": "US" },
     "nemotron": { "label": "NVIDIA", "city": "sj", "country": "US" },
     "moonshot": { "label": "Moonshot AI", "city": "bj", "country": "China" },
