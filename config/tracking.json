@@ -794,6 +794,20 @@
         "cost_output": 2.2
     },
     {
+        "model": "qwen4-35b-a3b",
+        "name": "Qwen 4 35B A3B",
+        "logo": "qwen",
+        "geo": "China",
+        "os": 1,
+        "release_date": "2026-12-04",
+        "lma_lookup": null,
+        "aa_lookup": "Qwen4 35B A3B (Xhigh)",
+        "aa_slug": "qwen4-35b-a3b",
+        "lb_lookup": "Qwen4-35B-A3B",
+        "scatter_default": 0,
+        "cost_output": 0.36
+    },
+    {
         "model": "qwen4-max",
         "name": "Qwen 4 Max",
         "logo": "qwen",
