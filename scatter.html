@@ -759,7 +759,8 @@
             layers.gridY.selectAll('line').attr('stroke', '#e5e7eb');
             layers.gridY.select('.domain').attr('stroke', 'none');
 
-            const xTickCount = Math.max(4, Math.floor(innerW / 110));
+            // At least 2 ticks, so narrow screens do not get overlapping dates.
+            const xTickCount = Math.max(2, Math.floor(innerW / 110));
             const costFmt = v => '$' + (v < 1 ? d3.format('.2~f')(v) : d3.format('~r')(v));
             const evenFmt = v => '$' + (v < 1 ? d3.format('.1~f')(v) : d3.format('.2~r')(v));
 
