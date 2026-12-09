@@ -4,6 +4,7 @@ require('../scripts/util.js');
 require('../scripts/aggregation.js');
 require('../scripts/tooltip.js');
 require('../scripts/data-loader.js');
+require('../scripts/story-layer.js');
 
 test('AA scores display without provider labels while our imputed estimates stay labelled', () => {
   const cell = LB.tooltip.renderScoreCell('gpt', 'aa', 39, String, {}, null, true);
@@ -263,4 +264,30 @@ test('AA tab ranks only v5 scores once any v5 score is in view', () => {
   const before = LB.aggregate({rawData: [{model: 'old', aa: null}], lastTrackedScores, active: {question: 'Artificial Analysis'}});
   assert.deepEqual(before.map(r => r.model), ['old']);
   LB.aaIndex.init([]);
+});
+
+test('story layer gap, key points and months behind follow the two staircases', () => {
+  const S = LB.storyLayer;
+  const d = (model, date, score, os) => ({model, date: new Date(date), score, os});
+  const data = [
+    d('p1', '2025-01-01', 0.50, 0), d('o1', '2025-02-01', 0.40, 1), d('p2', '2025-04-01', 0.60, 0),
+    d('o2', '2025-06-01', 0.58, 1), d('o3', '2025-07-01', 0.62, 1), d('p3', '2025-09-01', 0.80, 0)
+  ];
+  const series = S.computeGapSeries(data);
+  assert.deepEqual(series.map(p => +p.gap.toFixed(2)), [0.10, 0.20, 0.02, -0.02, 0.18]);
+  const keys = S.gapKeyPoints(series);
+  assert.deepEqual(keys.map(k => [k.id, k.openModel, k.propModel]), [['closest', 'o3', 'p2'], ['widest', 'o1', 'p2'], ['now', 'o3', 'p3']]);
+  const rec = S.frontierRecords(data);
+  const at = s => +S.monthsBehindAt(rec, Date.parse(s)).toFixed(1);
+  assert.equal(at('2025-06-01'), +((Date.parse('2025-06-01') - Date.parse('2025-04-01')) / 86400000 / 30.44).toFixed(1));
+  assert.equal(at('2025-07-15'), 0);
+  assert.equal(at('2025-09-01'), +((Date.parse('2025-09-01') - Date.parse('2025-09-01')) / 86400000 / 30.44).toFixed(1));
+  assert.equal(S.formatGap('ALL', 0.11452), '0.115 points');
+  assert.equal(S.formatGap('ALL', 0.01664, true), '0.017 pts');
+  assert.equal(S.formatGap('LMArena', 38.6), '39 points');
+  assert.equal(S.formatGap('LiveBench', 14.48, true), '14.5 pts');
+  assert.equal(S.autoplayWanted('', false), true);
+  assert.equal(S.autoplayWanted('', true), false);
+  assert.equal(S.autoplayWanted('?animation=1', true), true);
+  assert.equal(S.autoplayWanted('?animation=0', false), false);
 });

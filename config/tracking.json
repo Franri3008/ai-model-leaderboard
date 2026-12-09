@@ -827,7 +827,7 @@
         "logo": "qwen",
         "geo": "China",
         "os": 1,
-        "release_date": "2026-05-19",
+        "release_date": "2026-08-03",
         "lma_lookup": "qwen3.8-max",
         "aa_lookup": "Qwen3.8 Max",
         "aa_slug": "qwen3-8-max",

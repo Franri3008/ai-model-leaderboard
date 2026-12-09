@@ -24,6 +24,7 @@ data/
   ├── processed.csv     Current aggregated scores (consumed by viz)
   ├── history.csv       Append-only score history (only changed rows)
   └── scraped/          Raw scraped CSVs (gitignored)
+scripts/story-layer.js  Open vs proprietary story layer of scatter.html
 metadata.json           Run stats (timestamp, match counts)
 ```
 
@@ -147,6 +148,16 @@ If a model drops off a source but has history, its last known score is used. Too
 A lab is the model's `logo`, the `id` in `config/models.json`. `config/lab-geography.json` places each lab. Under `labs`, each id has a display `label`, a `city` key and a `country`. Under `cities`, each key has a `name`, a `country` and a `color`. Cities appear in the order they are listed there. Cities of one country sit close together.
 
 A lab that is not in `labs` is never dropped. It shows under an "Unmapped" city in grey, and the page logs a console warning that names it. Add the lab to `config/lab-geography.json` to place it. A new organization in `config/models.json` needs an entry there too. `tests/test_geography.js` checks this.
+
+## Scatter story layer
+
+`scatter.html` has a story layer on the gap between open and proprietary models. The code is in `scripts/story-layer.js`. It shows only with the Date x axis, the Licensing colours and Frontier trend lines, because it is drawn from the two frontier staircases. Any other setting hides it. Switching back shows its final state.
+
+The layer adds a Play / Skip button and an "Open Source is N months behind" figure. It shades the gap between the two staircases. Play reveals models in release order. It slows down and holds 1 s at three points, Closest, Widest and Now, and rings the two models that set each gap. A dotted mark with the gap value sits at each point. After the run only Now stays. Hovering or tapping the shade shows the gap at that date.
+
+All values come from the plotted models on every load. Gap at a date is the best proprietary score minus the best open score released by then. Closest is the smallest gap, Widest the largest and Now the last one. If open models lead, the mark says "Open ahead". Every gap is a plain score difference followed by "points", or "pts" where "points" does not fit. Overall shows three decimals, for example "Now 0.115 points". LMArena shows whole Elo points. Artificial Analysis and LiveBench show index points with one decimal. Months behind at date t is t minus the first release date of a proprietary model that matched the best open score at t, in months of 30.44 days. The final figure is for today. With the layer on, the date axis runs to at least 15 days after today.
+
+Autoplay rule. A page opened on its own plays once, when at least half the chart is on screen and the tab is visible. A page inside an iframe, as on the AI World homepage, opens on the final state with Play ready. `?animation=0` never autoplays. `?animation=1` autoplays even inside an iframe, still only once it is visible. Changing any control during a run stops it and shows the final state.
 
 ## History format
 

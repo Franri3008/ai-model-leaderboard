@@ -15,6 +15,7 @@
     <script src="scripts/viz-controls.js"></script>
     <script src="scripts/data-loader.js"></script>
     <script src="scripts/aggregation.js"></script>
+    <script src="scripts/story-layer.js"></script>
     <style>
         .viz-grid {
             display: grid;
@@ -174,6 +175,117 @@
             fill: #333;
         }
 
+        #container1 {
+            position: relative;
+        }
+
+        .dots circle {
+            transform-box: fill-box;
+            transform-origin: center;
+        }
+
+        #raceControls {
+            position: absolute;
+            top: 44px;
+            left: 116px;
+            display: flex;
+            flex-direction: row;
+            align-items: flex-start;
+            gap: clamp(6px, 0.94vw, 12px);
+            z-index: 5;
+        }
+
+        #raceControls[hidden] {
+            display: none;
+        }
+
+        #raceControls.kpi-below {
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        #raceControls .play-button {
+            display: inline-flex;
+            align-items: center;
+            gap: clamp(4px, 0.625vw, 8px);
+            padding: clamp(4px, 0.625vw, 8px) clamp(9px, 1.4vw, 18px);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: clamp(11px, 1.32vw, 16.9px);
+            font-weight: 600;
+            line-height: 1.2;
+            color: #fff;
+            background: #1D3F9E;
+            border: 1px solid #1D3F9E;
+            border-radius: 6px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        #raceControls .play-button svg {
+            width: clamp(9px, 1.02vw, 13px);
+            height: clamp(9px, 1.02vw, 13px);
+            fill: #fff;
+        }
+
+        #raceControls .play-button:hover {
+            filter: brightness(0.85);
+        }
+
+        #raceControls .play-button:focus-visible {
+            outline: 2px solid #1D3F9E;
+            outline-offset: 2px;
+        }
+
+        .kpi {
+            --kpi-num: clamp(15px, 3.44vw, 44px);
+            color: #1D3F9E;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-weight: 700;
+            line-height: 1;
+            white-space: nowrap;
+        }
+
+        .kpi-lead,
+        .kpi-unit {
+            font-size: calc(var(--kpi-num) * 0.8075);
+        }
+
+        .kpi-line {
+            display: flex;
+            align-items: baseline;
+            gap: 0.25em;
+            margin-top: 2px;
+        }
+
+        .kpi-value {
+            font-size: calc(var(--kpi-num) * 1.38);
+            font-variant-numeric: tabular-nums;
+        }
+
+        #cursorLine {
+            position: absolute;
+            width: 0;
+            border-left: 1px solid #1D3F9E;
+            opacity: 0.5;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        #cursorLine[hidden] {
+            display: none;
+        }
+
+        .gap-mark-label {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: clamp(12px, 1.29vw, 16.5px);
+            font-weight: 700;
+            fill: #0f172a;
+            paint-order: stroke;
+            stroke: #fff;
+            stroke-width: 3.5px;
+            stroke-linejoin: round;
+        }
+
         @media (max-height:500px),
         (max-width:640px) {
             .viz-grid {
@@ -300,6 +412,14 @@
                     <svg id="chart"></svg>
                 </div>
             </div>
+            <div id="cursorLine" hidden></div>
+            <div id="raceControls" hidden>
+                <button type="button" class="play-button" id="playButton"></button>
+                <div id="monthsBehind" class="kpi" aria-live="off">
+                    <div class="kpi-lead">Open Source is</div>
+                    <div class="kpi-line"><span class="kpi-value" id="monthsBehindValue"></span><span class="kpi-unit">months behind</span></div>
+                </div>
+            </div>
         </div>
         <div id="container3" class="container source-container">
             <div class="source-text">Source: <a href="https://aiworld.eu" target="_blank">AI World</a></div>
@@ -352,6 +472,7 @@
 
         const parseNum = LB.util.parseNum;
         const displayName = LB.util.displayName;
+        const story = LB.storyLayer.create({ container: document.getElementById('container1') });
 
         function load() {
             const query = LB.vizControls.readQuery({
@@ -411,7 +532,7 @@
                                 if (b._rd) return 1;
                                 return (a.name || a.model).localeCompare(b.name || b.model);
                             }),
-                        onChange: () => updateChart()
+                        onChange: () => { story.stop(); updateChart(); }
                     });
 
                     const toHide = frontierDefaultHidden();
@@ -462,6 +583,7 @@
             LB.vizControls.setupTabs({
                 value: active.question,
                 onChange: question => {
+                    story.stop(true);
                     active.question = question;
                     if (window.ModelFilter) {
                         window.ModelFilter.setHidden(frontierDefaultHidden());
@@ -478,6 +600,7 @@
                 attr: 'data-x',
                 value: xMode,
                 onChange: val => {
+                    story.stop(true);
                     xMode = val;
                     updateChart();
                 }
@@ -490,6 +613,7 @@
                 attr: 'data-line',
                 value: lineMode,
                 onChange: val => {
+                    story.stop(true);
                     lineMode = val;
                     updateChart();
                 }
@@ -502,6 +626,7 @@
                 attr: 'data-palette',
                 value: paletteMode,
                 onChange: val => {
+                    story.stop(true);
                     paletteMode = val;
                     rawData.forEach(d => assignColor(d));
                     if (window.ModelFilter) {
@@ -674,6 +799,7 @@
                     .attr('text-anchor', 'middle').attr('fill', '#666').attr('font-size', 14)
                     .style('opacity', 0)
             };
+            story.attach(chartLayers, defs);
             return chartLayers;
         }
 
@@ -701,6 +827,7 @@
                     .transition(t).style('opacity', 1);
                 layers.root.transition(t).style('opacity', 0);
                 layers.notice.transition(t).style('opacity', 0);
+                story.hide();
                 return;
             }
             layers.empty.transition(t).style('opacity', 0);
@@ -722,6 +849,7 @@
                 .text('Score');
 
             const costMode = xMode === 1;
+            const storyActive = !costMode && paletteMode === 1 && lineMode === 1;
 
             // trend lines are meaningless over cost — disable + gray their controls in cost mode
             const trendCtrl = document.getElementById('trend-control');
@@ -739,7 +867,10 @@
             } else {
                 const xExtent = d3.extent(data, d => d.xv);
                 const xPad = Math.max(15 * 86400000, (xExtent[1] - xExtent[0]) * 0.05);
-                const xDomain = [new Date(xExtent[0].getTime() - xPad), new Date(xExtent[1].getTime() + xPad)];
+                const xRight = storyActive
+                    ? Math.max(xExtent[1].getTime() + xPad, LB.storyLayer.todayUtc() + 15 * 86400000)
+                    : xExtent[1].getTime() + xPad;
+                const xDomain = [new Date(xExtent[0].getTime() - xPad), new Date(xRight)];
                 x = d3.scaleTime().domain(xDomain).range([0, innerW]);
             }
             const px = d => x(d.xv);
@@ -1018,6 +1149,12 @@
                 .style('opacity', 1);
 
             layers.notice.transition(t).style('opacity', 0);
+
+            story.render({
+                active: storyActive,
+                question: active.question,
+                layers, x, y, innerW, innerH, margin, dotR, data, labelObjs
+            });
         }
 
         function resolveLabelCollisions(labels, height) {
@@ -1052,6 +1189,7 @@
                 hiddenGeos,
                 geoColors: { US: '#3b82f6', China: '#ef4444', France: '#5c5a74' },
                 onChange: state => {
+                    story.stop(true);
                     activeOsFilter = state.activeOsFilter;
                     hiddenGeos = state.hiddenGeos;
                     updateChart();
