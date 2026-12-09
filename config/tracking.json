@@ -1232,7 +1232,7 @@
         "name": "MiniMax M4",
         "logo": "minimax",
         "geo": "China",
-        "os": 0,
+        "os": 1,
         "release_date": "2026-12-03",
         "lma_lookup": null,
         "aa_lookup": "MiniMax-M4 (Max)",
