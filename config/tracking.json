@@ -432,6 +432,20 @@
         "cost_output": 5
     },
     {
+        "model": "gpt-6-3-astra",
+        "name": "GPT 6.3 Astra",
+        "logo": "gpt",
+        "geo": "US",
+        "os": 0,
+        "release_date": "2026-12-11",
+        "lma_lookup": null,
+        "aa_lookup": "GPT-6.3 Astra (Max)",
+        "aa_slug": "gpt-6-3-astra",
+        "lb_lookup": "GPT-6.3 Astra",
+        "scatter_default": 1,
+        "cost_output": 40
+    },
+    {
         "model": "gpt-6-2-astra",
         "name": "GPT 6.2 Astra",
         "logo": "gpt",
