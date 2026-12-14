@@ -237,6 +237,21 @@
         "cost_output": 40
     },
     {
+        "model": "claude-haiku-5-5",
+        "name": "Claude Haiku 5.5",
+        "logo": "claude",
+        "geo": "US",
+        "os": 0,
+        "release_date": "2026-10-07",
+        "lma_lookup": "Claude Haiku 5.5 (High)",
+        "aa_lookup": "Claude Haiku 5.5 (Max)",
+        "aa_slug": "claude-haiku-5-5",
+        "lb_lookup": "Claude Haiku 5.5",
+        "scatter_default": 1,
+        "deactivated": 0,
+        "cost_output": 0.50
+    },
+    {
         "model": "claude-sonnet-5-5",
         "name": "Claude Sonnet 5.5",
         "logo": "claude",
