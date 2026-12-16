@@ -921,6 +921,19 @@
         "cost_output": 3.9
     },
     {
+        "model": "deepseek-v4-1-flash",
+        "name": "DeepSeek v4.1 Flash",
+        "logo": "deepseek",
+        "geo": "China",
+        "os": 1,
+        "release_date": "2026-10-17",
+        "lma_lookup": "DeepSeek-V4.1-Flash-20260910 (Max)",
+        "aa_lookup": "DeepSeek V4.1 Flash 1017 (Max)",
+        "aa_slug": "deepseek-v4-1-flash-1017",
+        "lb_lookup": "DeepSeek V4.1 Flash 1214",
+        "cost_output": 1.2
+    },
+    {
         "model": "deepseek-v4-flash",
         "name": "DeepSeek v4 Flash",
         "logo": "deepseek",
