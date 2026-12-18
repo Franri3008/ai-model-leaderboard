@@ -1081,6 +1081,32 @@
         "cost_output": 15
     },
     {
+        "model": "mistral-5-flash",
+        "name": "Mistral 5 Flash",
+        "logo": "mistral",
+        "geo": "France",
+        "os": 1,
+        "release_date": "2026-12-17",
+        "lma_lookup": null,
+        "aa_lookup": "Mistral 5 Flash (Max)",
+        "aa_slug": "mistral-5-0-flash",
+        "lb_lookup": "Mistral 5 Flash (Preview)",
+        "cost_output": 0.60
+    },
+    {
+        "model": "mistral-5-nano",
+        "name": "Mistral 5 Nano",
+        "logo": "mistral",
+        "geo": "France",
+        "os": 1,
+        "release_date": "2026-12-17",
+        "lma_lookup": null,
+        "aa_lookup": "Mistral 5 Nano (Max)",
+        "aa_slug": "mistral-5-0-nano",
+        "lb_lookup": "Mistral 5 Nano (Preview)",
+        "cost_output": 0.30
+    },
+    {
         "model": "mistral-medium-2508",
         "name": "Mistral",
         "logo": "mistral",
