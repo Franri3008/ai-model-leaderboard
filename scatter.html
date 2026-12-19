@@ -678,6 +678,7 @@
                     os: modelToOs[d.model] !== undefined ? modelToOs[d.model] : 0,
                     untracked: !!d.untracked,
                     providerEstimated: !!d.providerEstimated,
+                    aaPending: !!d.aaPending,
                     aaVersion: d.aaVersion,
                     estimates: d.estimates,
                     deactivated: isDeactivationActive(d.model)
@@ -1052,7 +1053,7 @@
 
             const renderCell = (model, key, currentScore, formatter, estimate) => {
                 const raw = rawData.find(r => r.model === model);
-                const cell = LB.tooltip.renderScoreCell(model, key, currentScore, formatter, lastTrackedScores, estimate, key === 'aa' && !!raw && Number(raw.aa_estimated) === 1);
+                const cell = LB.tooltip.renderScoreCell(model, key, currentScore, formatter, lastTrackedScores, estimate, key === 'aa' && !!raw && Number(raw.aa_estimated) === 1, raw && raw.aa_version);
                 if (key === 'aa' && cell.html !== '-') {
                     cell.html += LB.aaIndex.label(cell.estimated ? 'v5' : LB.aaIndex.versionOf(raw || { model }, lastTrackedScores), null);
                 }
@@ -1067,6 +1068,7 @@
                     let body;
                     let anyUntracked = false;
                     let anyEstimated = false;
+                    let aaPendingVersion = null;
                     let lbShown = false;
                     let aaShown = false;
                     const relRow = d.date
@@ -1086,6 +1088,7 @@
                         const lbCell = renderCell(d.model, 'lb', lbScore, v => v.toFixed(1), est.lb);
                         anyUntracked = lmaCell.untracked || aaCell.untracked || lbCell.untracked;
                         anyEstimated = lmaCell.estimated || aaCell.estimated || lbCell.estimated;
+                        aaPendingVersion = aaCell.pendingRescore || null;
                         lbShown = lbCell.html !== '-' && !lbCell.estimated;
                         aaShown = aaCell.html !== '-';
                         body = `<table style="width:100%;margin-top:4px;border-spacing:0;">`
@@ -1097,10 +1100,9 @@
                             + `</table>`;
                     } else {
                         const versionHtml = active.question === 'Artificial Analysis' ? LB.aaIndex.label(d.aaVersion, null) : '';
-                        const scoreCell = (d.untracked
-                            ? `<span style="color:#888;">${fmt(d.score)}</span> ${LB.tooltip.badgeHtml}`
-                            : fmt(d.score)) + versionHtml;
+                        const scoreCell = LB.tooltip.singleScoreHtml(d, fmt(d.score)) + versionHtml;
                         anyUntracked = !!d.untracked;
+                        if (d.aaPending) aaPendingVersion = d.aaVersion;
                         body = `<table style="width:100%;margin-top:4px;border-spacing:0;">`
                             + `<tr><td style="text-align:left;padding:2px 8px 2px 0;">Score</td><td style="text-align:right;padding:2px 0;">${scoreCell}</td></tr>`
                             + relRow + costRow
@@ -1110,6 +1112,7 @@
                     const showsAa = isAll ? aaShown : active.question === 'Artificial Analysis';
                     const note = (showsLiveBench ? LB.liveBench.noteHtml(null) : '')
                         + (showsAa ? LB.aaIndex.noteHtml(null) : '')
+                        + (aaPendingVersion ? LB.aaIndex.pendingNoteHtml(aaPendingVersion) : '')
                         + (anyUntracked ? LB.tooltip.disclaimerHtml : '')
                         + (anyEstimated ? LB.tooltip.estimatedDisclaimerHtml : '')
                         + (d.deactivated ? LB.tooltip.deactivatedDisclaimerHtml : '');
@@ -1140,7 +1143,7 @@
                 .each(function (d) {
                     const text = d3.select(this);
                     text.selectAll('title').remove();
-                    if (d.deactivated) text.append('title').text('This model got deactivated.');
+                    if (d.deactivated) text.append('title').text('Deactivated');
                 })
                 .transition(t)
                 .attr('x', d => d.lx).attr('y', d => d.ly)

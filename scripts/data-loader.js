@@ -3,13 +3,14 @@
   const LIVEBENCH_V2_START = '2026-10-26';
   const AA_V5_START_FALLBACK = null;
   const AA_RATIO_MIN_MODELS = 3;
+  const AA_LEGACY_MAJOR = 4;
   const REFERENCE_SWITCH_FALLBACK = '2026-09-30';
 
-  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  function formatLongDate(iso) {
-    const [y, m, d] = String(iso).split('-').map(Number);
-    return `${d} ${MONTHS[m - 1]} ${y}`;
+  function formatShortDate(iso) {
+    const [, m, d] = String(iso).split('-').map(Number);
+    return `${d} ${MONTHS[m - 1]}`;
   }
 
   function reconstructSnapshot(historyData, snapshotDate) {
@@ -53,30 +54,101 @@
     return arr.length % 2 ? arr[mid] : (arr[mid - 1] + arr[mid]) / 2;
   }
 
-  function isAaV4Row(row, v5Start) {
-    return !isAaV5(row.aa_version) && (!v5Start || String(row.date) < v5Start);
+  function parseAaVersion(version) {
+    const m = /^v(\d+)(?:\.(\d+))?/i.exec(String(version == null ? '' : version).trim());
+    return m ? { major: Number(m[1]), minor: m[2] == null ? 0 : Number(m[2]) } : null;
   }
 
-  function findAaV5Ratio(historyData, v5Start) {
+  function aaVersionName(p) {
+    return p.minor ? `v${p.major}.${p.minor}` : `v${p.major}`;
+  }
+
+  function findAaCurrent(historyData) {
+    let best = null;
+    (historyData || []).forEach(row => {
+      const p = hasNum(row.aa) && parseAaVersion(row.aa_version);
+      if (!p) return;
+      const date = String(row.date);
+      if (!best || p.major > best.major || (p.major === best.major && p.minor > best.minor)) best = { major: p.major, minor: p.minor, start: date, majorStart: date };
+      else if (p.major === best.major && p.minor === best.minor && date < best.start) best.start = date;
+    });
+    if (best) {
+      (historyData || []).forEach(row => {
+        const p = hasNum(row.aa) && parseAaVersion(row.aa_version);
+        if (p && p.major === best.major && String(row.date) < best.majorStart) best.majorStart = String(row.date);
+      });
+    }
+    return best;
+  }
+
+  function aaGroupOf(version, current) {
+    const p = parseAaVersion(version) || { major: AA_LEGACY_MAJOR, minor: 0 };
+    if (p.major < current.major) return { key: `v${p.major}`, major: p.major, minor: -1 };
+    return { key: `v${p.major}.${p.minor}`, major: p.major, minor: p.minor };
+  }
+
+  function findAaRatios(historyData, current) {
+    const ratios = {};
+    if (!current || current.major <= AA_LEGACY_MAJOR) return ratios;
     const byModel = {};
+    const groups = {};
     (historyData || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach(row => {
       const m = String(row.model || '').trim();
       if (!m || !hasNum(row.aa)) return;
-      const v = parseFloat(String(row.aa).replace(/,/g, '.'));
-      const slot = byModel[m] = byModel[m] || {};
-      if (isAaV5(row.aa_version)) slot.v5 = v;
-      else if (isAaV4Row(row, v5Start)) slot.v4 = v;
+      const g = aaGroupOf(row.aa_version, current);
+      if (g.major < current.major && String(row.date) >= current.majorStart) return;
+      groups[g.key] = g;
+      (byModel[m] = byModel[m] || {})[g.key] = parseFloat(String(row.aa).replace(/,/g, '.'));
     });
-    const ratios = Object.values(byModel).filter(s => s.v4 > 0 && s.v5 > 0).map(s => s.v5 / s.v4);
-    return ratios.length >= AA_RATIO_MIN_MODELS ? median(ratios) : null;
+    const order = Object.values(groups).sort((a, b) => a.major - b.major || a.minor - b.minor).map(g => g.key);
+    let factor = 1;
+    for (let i = order.length - 2; i >= 0; i--) {
+      const pairs = Object.values(byModel).filter(s => s[order[i]] > 0 && s[order[i + 1]] > 0).map(s => s[order[i + 1]] / s[order[i]]);
+      if (pairs.length >= AA_RATIO_MIN_MODELS) factor *= median(pairs);
+      ratios[order[i]] = { factor, pairs: pairs.length };
+    }
+    return ratios;
+  }
+
+  function aaScaled() {
+    const aa = LB.aaIndex;
+    return !!aa.current && aa.current.major > AA_LEGACY_MAJOR;
+  }
+
+  function aaRatioFor(version) {
+    if (!aaScaled()) return 1;
+    const aa = LB.aaIndex;
+    const r = aa.ratios[aaGroupOf(version, aa.current).key];
+    return r ? r.factor : 1;
+  }
+
+  function aaIsCurrent(version) {
+    if (!aaScaled()) return true;
+    const c = LB.aaIndex.current;
+    return aaGroupOf(version, c).key === `v${c.major}.${c.minor}`;
+  }
+
+  function aaPendingRescore(version) {
+    if (!aaScaled()) return false;
+    const c = LB.aaIndex.current;
+    const p = parseAaVersion(version);
+    return !!p && p.major === c.major && p.minor < c.minor;
+  }
+
+  function aaPendingNoteHtml(version) {
+    const p = parseAaVersion(version);
+    const from = p ? ` Scaled from v${p.major}.${p.minor}.` : '';
+    return `<div class="aa-rescore-note" style="margin-top:6px;font-size:11px;color:#bbb;font-style:italic;text-align:center;">! Not yet rescored by AA.${from}</div>`;
   }
 
   function initAaIndex(historyData) {
     const aa = LB.aaIndex;
     aa.v5Start = findAaV5Start(historyData);
-    aa.v5Ratio = findAaV5Ratio(historyData, aa.v5Start);
-    aa.noteText = aa.v5Start ? `Artificial Analysis Index v5 scores from ${formatLongDate(aa.v5Start)}. They run lower than v4 scores.` : '';
-    aa.markerText = aa.v5Start ? `Artificial Analysis moved its Intelligence Index to v5 on ${formatLongDate(aa.v5Start)}. v5 scores run lower, so scores before and after are not comparable.` : '';
+    aa.current = findAaCurrent(historyData);
+    aa.ratios = findAaRatios(historyData, aa.current);
+    aa.v5Ratio = aa.ratios[`v${AA_LEGACY_MAJOR}`] && aa.ratios[`v${AA_LEGACY_MAJOR}`].pairs >= AA_RATIO_MIN_MODELS ? aa.ratios[`v${AA_LEGACY_MAJOR}`].factor : null;
+    aa.noteText = aa.v5Start && aa.current ? `AA ${aaVersionName(aa.current)} since ${formatShortDate(aa.current.start)}` : '';
+    aa.markerText = aa.v5Start ? `AA v5 from ${formatShortDate(aa.v5Start)}. Not comparable with v4.` : '';
     return aa;
   }
 
@@ -88,7 +160,7 @@
       if (String(row.model || '').trim() === id && (!first || String(row.date) < first)) first = String(row.date);
     });
     sw.start = first || REFERENCE_SWITCH_FALLBACK;
-    sw.markerText = `On ${formatLongDate(sw.start)} the reference moved from GPT-5 at 0.50 to GPT 6.1 Sol at 0.70. Scores before and after are not directly comparable.`;
+    sw.markerText = `Reference GPT 6.1 Sol at 0.70 from ${formatShortDate(sw.start)}. Was GPT-5 at 0.50.`;
     return sw;
   }
 
@@ -297,8 +369,8 @@
   LB.normalizeSnapshotDate = normalizeSnapshotDate;
   LB.liveBench = {
     v2Start: LIVEBENCH_V2_START,
-    noteText: `LiveBench 2.0 scores, from ${formatLongDate(LIVEBENCH_V2_START)}.`,
-    markerText: `LiveBench moved to version 2.0 on ${formatLongDate(LIVEBENCH_V2_START)}. Scores before and after come from different tests.`,
+    noteText: `LiveBench 2.0 since ${formatShortDate(LIVEBENCH_V2_START)}`,
+    markerText: `LiveBench 2.0 from ${formatShortDate(LIVEBENCH_V2_START)}. Different tests before.`,
     spans: spansLiveBenchV2,
     noteHtml: liveBenchNoteHtml
   };
@@ -311,10 +383,16 @@
   LB.aaIndex = {
     v5Start: AA_V5_START_FALLBACK,
     v5Ratio: null,
+    current: null,
+    ratios: {},
     noteText: '',
     markerText: '',
     init: initAaIndex,
     isV5: isAaV5,
+    isCurrent: aaIsCurrent,
+    ratioFor: aaRatioFor,
+    pendingRescore: aaPendingRescore,
+    pendingNoteHtml: aaPendingNoteHtml,
     spans: spansAaV5,
     label: aaVersionLabel,
     noteHtml: aaNoteHtml,

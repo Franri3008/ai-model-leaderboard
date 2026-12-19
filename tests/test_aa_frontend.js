@@ -67,8 +67,8 @@ test('LiveBench 1.0 scores never fill in for a missing 2.0 score', () => {
 
 test('LiveBench 2.0 marker and note texts are exact and read the one start date', () => {
   assert.equal(LB.liveBench.v2Start, '2026-10-26');
-  assert.equal(LB.liveBench.noteText, 'LiveBench 2.0 scores, from 26 October 2026.');
-  assert.equal(LB.liveBench.markerText, 'LiveBench moved to version 2.0 on 26 October 2026. Scores before and after come from different tests.');
+  assert.equal(LB.liveBench.noteText, 'LiveBench 2.0 since 26 Oct');
+  assert.equal(LB.liveBench.markerText, 'LiveBench 2.0 from 26 Oct. Different tests before.');
   assert.ok(LB.liveBench.noteHtml(null).includes(LB.liveBench.noteText));
   assert.ok(LB.liveBench.noteHtml('2026-10-26').includes(LB.liveBench.noteText));
   assert.equal(LB.liveBench.noteHtml('2026-10-25'), '');
@@ -88,7 +88,8 @@ test('AA v5 switch date comes from the first v5 history row, with no switch befo
     {model: 'a', date: '2026-11-03', aa: 48, aa_version: 'v5.0'},
     {model: 'b', date: '2026-11-02', aa: 40, aa_version: 'v5.0'}]);
   assert.equal(LB.aaIndex.v5Start, '2026-11-02');
-  assert.equal(LB.aaIndex.markerText, 'Artificial Analysis moved its Intelligence Index to v5 on 2 November 2026. v5 scores run lower, so scores before and after are not comparable.');
+  assert.equal(LB.aaIndex.markerText, 'AA v5 from 2 Nov. Not comparable with v4.');
+  assert.equal(LB.aaIndex.noteText, 'AA v5 since 2 Nov');
   assert.equal(LB.aaIndex.spans('2026-10-05', '2026-11-02'), true);
   assert.equal(LB.aaIndex.spans('2026-11-02', '2026-11-09'), false);
   assert.ok(LB.aaIndex.noteHtml(null).includes(LB.aaIndex.noteText));
@@ -249,7 +250,7 @@ test('the reference switch marker date comes from the first GPT 6.1 Sol row, wit
   assert.equal(LB.referenceSwitch.start, '2026-10-01');
   LB.referenceSwitch.init([{model: 'x', date: '2026-09-01'}]);
   assert.equal(LB.referenceSwitch.start, '2026-09-30');
-  assert.equal(LB.referenceSwitch.markerText, 'On 30 September 2026 the reference moved from GPT-5 at 0.50 to GPT 6.1 Sol at 0.70. Scores before and after are not directly comparable.');
+  assert.equal(LB.referenceSwitch.markerText, 'Reference GPT 6.1 Sol at 0.70 from 30 Sep. Was GPT-5 at 0.50.');
   assert.equal(LB.referenceSwitch.spans('2026-09-29', '2026-09-30'), true);
   assert.equal(LB.referenceSwitch.spans('2026-09-30', '2026-11-03'), false);
   assert.equal(LB.referenceSwitch.spans('2026-08-01', '2026-09-29'), false);
@@ -263,6 +264,43 @@ test('AA tab ranks only v5 scores once any v5 score is in view', () => {
   assert.deepEqual(rows.map(r => [r.model, r.aaVersion]), [['new', 'v5.0']]);
   const before = LB.aggregate({rawData: [{model: 'old', aa: null}], lastTrackedScores, active: {question: 'Artificial Analysis'}});
   assert.deepEqual(before.map(r => r.model), ['old']);
+  LB.aaIndex.init([]);
+});
+
+test('a model not yet rescored on the newest AA minor version gets a scaled estimate', () => {
+  const history = [
+    {model: 'a', date: '2026-10-20', aa: 50}, {model: 'a', date: '2026-11-02', aa: 40, aa_version: 'v5.0'}, {model: 'a', date: '2026-12-19', aa: 36, aa_version: 'v5.1'},
+    {model: 'b', date: '2026-10-20', aa: 60}, {model: 'b', date: '2026-11-02', aa: 48, aa_version: 'v5.0'}, {model: 'b', date: '2026-12-19', aa: 45, aa_version: 'v5.1'},
+    {model: 'c', date: '2026-10-20', aa: 40}, {model: 'c', date: '2026-11-02', aa: 32, aa_version: 'v5.0'}, {model: 'c', date: '2026-12-19', aa: 28.8, aa_version: 'v5.1'},
+    {model: 'late', date: '2026-11-20', aa: 60, aa_version: 'v5.0'},
+    {model: 'old', date: '2026-10-20', aa: 50}
+  ];
+  LB.aaIndex.init(history);
+  assert.equal(LB.aaIndex.noteText, 'AA v5.1 since 19 Dec');
+  assert.equal(LB.aaIndex.ratioFor('v5.1'), 1);
+  assert.equal(LB.aaIndex.ratioFor('v5.0'), 0.9);
+  assert.ok(Math.abs(LB.aaIndex.ratioFor('v4.3') - 0.72) < 1e-9);
+  assert.equal(LB.aaIndex.pendingRescore('v5.0'), true);
+  assert.equal(LB.aaIndex.pendingRescore('v4.3'), false);
+  assert.ok(LB.aaIndex.pendingNoteHtml('v5.0').includes('! Not yet rescored by AA. Scaled from v5.0.'));
+
+  const lastTrackedScores = LB.buildLastTrackedScores(history, null);
+  const rawData = [{model: 'a', aa: 36, aa_version: 'v5.1'}, {model: 'late', name: 'Late', aa: null}, {model: 'old', aa: null}];
+  const sourceData = {aa: [{id: 'a', name: 'A', score: 36, aa_version: 'v5.1', tracked: true}]};
+  const tab = LB.aggregate({rawData, lastTrackedScores, sourceData, active: {question: 'Artificial Analysis'}});
+  const late = tab.find(r => r.model === 'late');
+  assert.equal(late.score, 54);
+  assert.equal(late.aaPending, true);
+  assert.equal(late.untracked, false);
+  assert.ok(!tab.some(r => r.model === 'old'));
+  assert.ok(LB.tooltip.singleScoreHtml(late, '54.0').includes('~54.0 (est.)'));
+
+  const cell = LB.tooltip.renderScoreCell('late', 'aa', 0, v => v.toFixed(1), lastTrackedScores);
+  assert.equal(cell.pendingRescore, 'v5.0');
+  assert.equal(cell.untracked, false);
+  assert.ok(cell.html.includes('~54.0 (est.)'));
+  const replaced = LB.tooltip.renderScoreCell('late', 'aa', 52, v => v.toFixed(1), lastTrackedScores, null, false, 'v5.1');
+  assert.equal(replaced.html, '52.0');
   LB.aaIndex.init([]);
 });
 

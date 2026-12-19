@@ -33,14 +33,14 @@
 
   function allAnchors(resolved, refResolved, spec) {
     const idx = LB.aaIndex || {};
-    const isV5 = idx.isV5 || (() => false);
-    const showV5 = !!idx.v5Start;
+    const isCurrent = idx.isCurrent || (() => true);
+    const ratioFor = idx.ratioFor || (() => 1);
+    const pending = idx.pendingRescore || (() => false);
     const AXES = ['lma', 'aa', 'lb'];
-    const ratio = idx.v5Ratio > 0 ? idx.v5Ratio : 1;
-    const onCurrentScale = (a, s) => s.value != null && (a !== 'aa' || !showV5 || isV5(s.version));
-    const toCurrent = (a, s) => s.value == null ? null : onCurrentScale(a, s) ? s.value : s.value * ratio;
+    const onCurrentScale = (a, s) => s.value != null && (a !== 'aa' || isCurrent(s.version));
+    const toCurrent = (a, s) => s.value == null ? null : onCurrentScale(a, s) ? s.value : s.value * ratioFor(s.version);
     const pinned = !spec.fallback;
-    const valueOf = (r, a) => pinned && r === refResolved && !onCurrentScale(a, r.src[a]) ? null : toCurrent(a, r.src[a]);
+    const valueOf = (r, a) => pinned && r === refResolved && !onCurrentScale(a, r.src[a]) && !(a === 'aa' && pending(r.src[a].version)) ? null : toCurrent(a, r.src[a]);
     const fields = {};
     AXES.forEach(a => { fields[a] = sortedValues(resolved.map(r => valueOf(r, a))); });
     if (!pinned) {
@@ -51,7 +51,7 @@
         if (own.state === 'live') { anchor[a] = toCurrent(a, own); source[a] = 'reference'; }
         else { anchor[a] = spec.fallback[a]; source[a] = 'fallback'; }
       });
-      return { spec, pinned, anchor, source, target: null, ratio, fields, valueOf };
+      return { spec, pinned, anchor, source, target: null, fields, valueOf };
     }
     const refAxes = AXES.filter(a => valueOf(refResolved, a) != null);
     if (!refAxes.length) return null;
@@ -63,7 +63,7 @@
       if (own != null) { anchor[a] = own; source[a] = 'reference'; }
       else { anchor[a] = quantileIn(fields[a], target); source[a] = 'estimate'; }
     });
-    return { spec, pinned, anchor, source, target, ratio, fields, valueOf };
+    return { spec, pinned, anchor, source, target, fields, valueOf };
   }
 
   function aggregate(input) {
@@ -133,8 +133,10 @@
           });
         }
         const score = target * ((norm.lma + norm.aa + norm.lb) / 3);
-        const untracked = AXES.some(a => src[a].state === 'stale');
+        const aaPending = src.aa.value != null && !!(LB.aaIndex && LB.aaIndex.pendingRescore(src.aa.version));
+        const untracked = AXES.some(a => src[a].state === 'stale' && !(a === 'aa' && aaPending));
         const row = { model, name, score, untracked, deactivated: !!(modelToDeactivated && modelToDeactivated[model]) };
+        if (aaPending) row.aaPending = true;
         if (Object.keys(estimates).length) row.estimates = estimates;
         if (includeSegments) {
           row.lmaSegment = target * norm.lma;
@@ -174,6 +176,18 @@
           const aaVersion = key === 'aa' ? (cur > 0 ? (d.aa_version || '') : ((historical && historical.version) || '')) : undefined;
           return { model, name: String(d.name || '').trim(), score, untracked, providerEstimated, aaVersion, deactivated: !!(modelToDeactivated && modelToDeactivated[model]) };
         });
+      }
+      if (key === 'aa' && LB.aaIndex) {
+        const listed = new Set(rows.map(r => r.model));
+        rawData.forEach(d => {
+          const model = String(d.model || '').trim();
+          const last = lastTrackedScores && lastTrackedScores[model] && lastTrackedScores[model].aa;
+          if (!model || listed.has(model) || parseNum(d.aa) > 0 || !last || !LB.aaIndex.pendingRescore(last.version)) return;
+          rows.push({ model, name: String(d.name || '').trim(), score: last.value, untracked: false, providerEstimated: !!last.providerEstimated, aaVersion: last.version, deactivated: !!(modelToDeactivated && modelToDeactivated[model]) });
+        });
+        rows = rows.map(r => LB.aaIndex.pendingRescore(r.aaVersion)
+          ? Object.assign({}, r, { score: r.score * LB.aaIndex.ratioFor(r.aaVersion), untracked: false, aaPending: true })
+          : r);
       }
       if (key === 'aa' && LB.aaIndex && rows.some(r => r.score > 0 && LB.aaIndex.isV5(r.aaVersion))) {
         rows = rows.filter(r => LB.aaIndex.isV5(r.aaVersion));

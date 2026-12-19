@@ -4,20 +4,34 @@
   const UNTRACKED_BADGE_HTML =
     '<span class="untracked-mark" style="display:inline-block;width:13px;height:13px;border-radius:50%;background:#888;color:#fff;font-size:9px;font-weight:700;text-align:center;line-height:13px;vertical-align:middle;">!</span>';
 
-  const UNTRACKED_DISCLAIMER_HTML =
-    '<div style="margin-top:6px;font-size:11px;color:#bbb;font-style:italic;text-align:center;">! Model stopped being tracked</div>';
+  const NOTE_STYLE = 'margin-top:6px;font-size:11px;color:#bbb;font-style:italic;text-align:center;';
 
-  const DEACTIVATED_DISCLAIMER_HTML =
-    '<div style="margin-top:6px;font-size:11px;color:#bbb;font-style:italic;text-align:center;">! This model got deactivated.</div>';
+  const UNTRACKED_DISCLAIMER_HTML = `<div style="${NOTE_STYLE}">! No longer tracked</div>`;
 
-  const ESTIMATED_DISCLAIMER_HTML =
-    '<div style="margin-top:6px;font-size:11px;color:#bbb;font-style:italic;text-align:center;">~ Estimated from the other sources</div>';
+  const UNTRACKED_SINGLE_DISCLAIMER_HTML = `<div style="${NOTE_STYLE}">! Untracked</div>`;
+
+  const DEACTIVATED_DISCLAIMER_HTML = `<div style="${NOTE_STYLE}">! Deactivated</div>`;
+
+  const ESTIMATED_DISCLAIMER_HTML = `<div style="${NOTE_STYLE}">~ est. from other sources</div>`;
 
   const DEACTIVATED_COLOR = '#9ca3af';
 
-  function renderScoreCell(model, key, currentScore, formatter, lastTrackedScores, estimate, providerEstimated) {
-    if (currentScore > 0) return { html: formatter(currentScore), untracked: false };
+  function estimateHtml(text) {
+    return '<span style="color:#888;font-style:italic;">~' + text + ' (est.)</span>';
+  }
+
+  function pendingAa(key, version) {
+    return key === 'aa' && !!LB.aaIndex && LB.aaIndex.pendingRescore(version);
+  }
+
+  function renderScoreCell(model, key, currentScore, formatter, lastTrackedScores, estimate, providerEstimated, currentVersion) {
     const last = lastTrackedScores && lastTrackedScores[model] && lastTrackedScores[model][key];
+    const pendingVersion = currentScore > 0 ? currentVersion : last && last.value > 0 ? last.version : null;
+    if (pendingAa(key, pendingVersion)) {
+      const base = currentScore > 0 ? currentScore : last.value;
+      return { html: estimateHtml(formatter(base * LB.aaIndex.ratioFor(pendingVersion))), untracked: false, pendingRescore: pendingVersion };
+    }
+    if (currentScore > 0) return { html: formatter(currentScore), untracked: false };
     if (last && last.value > 0) {
       return {
         html: '<span style="color:#888;">' + formatter(last.value) + '</span> ' + UNTRACKED_BADGE_HTML,
@@ -26,12 +40,17 @@
     }
     if (estimate != null && estimate > 0) {
       return {
-        html: '<span style="color:#888;font-style:italic;">~' + formatter(estimate) + ' (est.)</span>',
+        html: estimateHtml(formatter(estimate)),
         untracked: false,
         estimated: true
       };
     }
     return { html: '-', untracked: false };
+  }
+
+  function singleScoreHtml(d, text) {
+    if (d.aaPending) return estimateHtml(text);
+    return d.untracked ? '<span style="color:#888;">' + text + '</span> ' + UNTRACKED_BADGE_HTML : text;
   }
 
   function position(tooltip, event, options = {}) {
@@ -58,9 +77,11 @@
 
   LB.tooltip = {
     renderScoreCell,
+    singleScoreHtml,
     position,
     badgeHtml: UNTRACKED_BADGE_HTML,
     disclaimerHtml: UNTRACKED_DISCLAIMER_HTML,
+    untrackedSingleDisclaimerHtml: UNTRACKED_SINGLE_DISCLAIMER_HTML,
     deactivatedDisclaimerHtml: DEACTIVATED_DISCLAIMER_HTML,
     estimatedDisclaimerHtml: ESTIMATED_DISCLAIMER_HTML,
     deactivatedColor: DEACTIVATED_COLOR

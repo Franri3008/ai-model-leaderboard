@@ -455,19 +455,25 @@
 
     function overallScoresAt(snapshotRows, date) {
       const visible = historyData.filter(row => row.date <= date);
-      LB.aaIndex.init(visible);
-      const rows = LB.aggregate({
+      return LB.aggregate({
         rawData: snapshotRows,
         lastTrackedScores: LB.buildLastTrackedScores(visible, date),
         active: { question: 'ALL' },
         ignoreModelFilter: true,
         snapshotMode: true
       });
-      LB.aaIndex.init(historyData);
-      return rows;
     }
 
     function computeRankedSnapshot(snapshotRows, source, date) {
+      LB.aaIndex.init(historyData.filter(row => row.date <= date));
+      try {
+        return rankSnapshot(snapshotRows, source, date);
+      } finally {
+        LB.aaIndex.init(historyData);
+      }
+    }
+
+    function rankSnapshot(snapshotRows, source, date) {
       let scored;
       if (source === 'ALL') {
         const byModel = {};
@@ -488,7 +494,7 @@
           .filter(d => !v5Only || LB.aaIndex.isV5(d.aa_version))
           .map(d => ({
             model: String(d.model || '').trim(),
-            score: parseNum(d.aa),
+            score: parseNum(d.aa) * LB.aaIndex.ratioFor(d.aa_version),
             lma: parseNum(d.lma), aa: parseNum(d.aa), lb: parseNum(d.lb)
           }));
       } else {
@@ -539,6 +545,8 @@
         const raw = snapshotRows.find(r => String(r.model || '').trim() === d.model);
         d.providerEstimated = !!raw && Number(raw.aa_estimated) === 1;
         d.aaVersion = raw ? (raw.aa_version || '') : '';
+        d.aaPending = d.aa > 0 && LB.aaIndex.pendingRescore(d.aaVersion);
+        if (d.aaPending) d.aa = d.aa * LB.aaIndex.ratioFor(d.aaVersion);
         d.name = modelNames[d.model] || d.model;
         d.icon = modelIcons[d.model] || '';
         d.deactivated = !ignoreDeact && !!(trackingMap[d.model] && Number(trackingMap[d.model].deactivated) === 1);
@@ -724,9 +732,10 @@
         html += `<table style="width:100%;margin-top:4px;border-spacing:0;">`;
         html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">Date</td><td style="text-align:right;padding:2px 0;">${dateLabel}</td></tr>`;
         html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">LMArena</td><td style="text-align:right;padding:2px 0;">${d.lma > 0 ? Math.round(d.lma).toLocaleString() : '—'}</td></tr>`;
-        html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">Artificial Analysis</td><td style="text-align:right;padding:2px 0;">${d.aa > 0 ? Math.round(d.aa) + LB.aaIndex.label(d.aaVersion, dateStr) : '—'}</td></tr>`;
+        html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">Artificial Analysis</td><td style="text-align:right;padding:2px 0;">${d.aa > 0 ? (d.aaPending ? LB.tooltip.singleScoreHtml(d, Math.round(d.aa)) : Math.round(d.aa)) + LB.aaIndex.label(d.aaVersion, dateStr) : '—'}</td></tr>`;
         html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">LiveBench</td><td style="text-align:right;padding:2px 0;">${d.lb > 0 ? d.lb.toFixed(2) : '—'}</td></tr>`;
         html += `</table>`;
+        if (d.aaPending) html += LB.aaIndex.pendingNoteHtml(d.aaVersion);
         if (d.deactivated) {
           html += LB.tooltip.deactivatedDisclaimerHtml;
         }
@@ -918,7 +927,7 @@
               text = text.slice(0, -1);
               d3.select(this).text(text + '...');
             }
-            if (d.deactivated) d3.select(this).append('title').text('This model got deactivated.');
+            if (d.deactivated) d3.select(this).append('title').text('Deactivated');
           });
 
         if (outBadges[d.model]) {
@@ -1006,7 +1015,7 @@
               text = text.slice(0, -1);
               d3.select(this).text(text + '...');
             }
-            if (d.deactivated) d3.select(this).append('title').text('This model got deactivated.');
+            if (d.deactivated) d3.select(this).append('title').text('Deactivated');
           });
 
         if (badge) {
