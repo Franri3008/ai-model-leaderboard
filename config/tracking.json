@@ -28,6 +28,20 @@
         "cost_output": 0.50
     },
     {
+        "model": "gemini-helium",
+        "name": "Gemini Helium",
+        "logo": "gemini",
+        "geo": "US",
+        "os": 0,
+        "release_date": "2026-12-18",
+        "lma_lookup": null,
+        "aa_lookup": "Gemini Helium (High)",
+        "aa_slug": "gemini-helium",
+        "lb_lookup": "Gemini Helium",
+        "scatter_default": 1,
+        "cost_output": 7.50
+    },
+    {
         "model": "gemini-4-neon",
         "name": "Gemini 4 Neon",
         "logo": "gemini",
@@ -739,6 +753,20 @@
         "cost_output": 0.5
     },
     {
+        "model": "glm-5-4",
+        "name": "GLM 5.4",
+        "logo": "zai",
+        "geo": "China",
+        "os": 1,
+        "release_date": "2026-12-02",
+        "lma_lookup": null,
+        "aa_lookup": "GLM-5.4 (Max)",
+        "aa_slug": "glm-5-4",
+        "lb_lookup": "GLM-5.4",
+        "scatter_default": 1,
+        "cost_output": 4.4
+    },
+    {
         "model": "glm-5-3",
         "name": "GLM 5.3",
         "logo": "zai",
@@ -1153,8 +1181,8 @@
         "os": 0,
         "release_date": "2026-11-09",
         "lma_lookup": "Muse Ember (Max)",
-        "aa_lookup": "Muse Ember (Max)",
-        "aa_slug": "muse-ember",
+        "aa_lookup": "Muse Ember 1.1 (Max)",
+        "aa_slug": "muse-ember-1-1",
         "lb_lookup": "Muse Ember 1.1",
         "scatter_default": 1,
         "cost_output": 0.5
