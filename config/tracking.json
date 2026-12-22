@@ -260,7 +260,7 @@
         "lma_lookup": null,
         "aa_lookup": null,
         "aa_slug": "claude-opus-5-6",
-        "lb_lookup": null,
+        "lb_lookup": "Claude Opus 5.6",
         "scatter_default": 1,
         "cost_output": 20
     },
@@ -274,7 +274,7 @@
         "lma_lookup": null,
         "aa_lookup": null,
         "aa_slug": "claude-sonnet-5-6",
-        "lb_lookup": null,
+        "lb_lookup": "Claude Sonnet 5.6",
         "scatter_default": 1,
         "cost_output": 10
     },
