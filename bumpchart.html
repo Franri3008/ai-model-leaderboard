@@ -12,6 +12,7 @@
   <script src="scripts/data-loader.js"></script>
   <script src="scripts/aggregation.js"></script>
   <script src="scripts/viz-controls.js"></script>
+  <script src="components/phone-layout.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="styles/common.css">
   <style>
@@ -341,6 +342,113 @@
         grid-column: 1;
       }
     }
+
+    #legend-host {
+      display: contents;
+    }
+
+    .phone #container1 {
+      display: block;
+      overflow-y: auto;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .phone #container1 .chart-wrapper,
+    .phone #container1 .chart-wrapper-inner {
+      display: block;
+      height: auto;
+    }
+
+    #chart-heads {
+      display: block;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+
+    .phone #tooltip {
+      top: 0;
+      left: 0;
+    }
+
+    .phone .bump-tap {
+      cursor: pointer;
+    }
+
+    .phone .viz-grid > #footnote-container {
+      flex: none;
+      height: 48px;
+      min-height: 0;
+      padding: 0 12px;
+      border-top: 1px solid #e5e7eb;
+    }
+
+    .phone #slider-container {
+      gap: 8px;
+      padding: 0;
+    }
+
+    .phone .slider-side-label {
+      min-width: 0;
+      font-size: 11px;
+    }
+
+    .phone .slider-tooltip {
+      display: none;
+    }
+
+    .phone .slider-track-bg,
+    .phone .slider-track-fill {
+      height: 8px;
+    }
+
+    .phone .week-slider,
+    .phone .week-slider::-webkit-slider-runnable-track {
+      height: 36px;
+    }
+
+    .phone .week-slider::-webkit-slider-thumb {
+      width: 36px;
+      height: 36px;
+      margin-top: 0;
+      border: 0;
+      background: radial-gradient(circle, #2756d3 0 7px, #fff 7.5px 10px, rgba(39, 86, 211, 0.35) 10.5px 11px, transparent 11.5px);
+      box-shadow: none;
+    }
+
+    .phone .week-slider::-moz-range-thumb {
+      width: 36px;
+      height: 36px;
+      border: 0;
+      background: radial-gradient(circle, #2756d3 0 7px, #fff 7.5px 10px, rgba(39, 86, 211, 0.35) 10.5px 11px, transparent 11.5px);
+      box-shadow: none;
+    }
+
+    .phone .week-slider:focus-visible::-webkit-slider-thumb {
+      background: radial-gradient(circle, #2756d3 0 7px, #fff 7.5px 10px, rgba(39, 86, 211, 0.35) 10.5px 15px, transparent 15.5px);
+    }
+
+    .phone .viz-grid.with-logo #container4 {
+      flex: none;
+      height: 28px;
+      box-sizing: border-box;
+    }
+
+    .phone-sheet .legend-item {
+      min-height: 36px;
+      font-size: 13px;
+    }
+
+    .phone-sheet .legend-square {
+      width: 14px;
+      height: 14px;
+    }
+
+    @media (max-height: 500px) {
+      .phone .viz-grid > #footnote-container {
+        height: 40px;
+      }
+    }
   </style>
 </head>
 
@@ -388,11 +496,13 @@
         <img src="https://aiworld.eu/logo-transparent.svg" class="logo" alt="AI World logo">
       </a>
     </div>
-    <div id="footnote-container"></div>
+    <div id="footnote-container"><div id="legend-host"></div></div>
   </div>
   <div id="tooltip"></div>
 
   <script>
+    LB.phone.init({ controls: ['.c2-controls', '#legend-host'] });
+
     const tooltip = d3.select("#tooltip");
     const DATA_BASE = (LB.config && LB.config.dataBase) || ".";
     const CONFIG_BASE = (LB.config && LB.config.configBase) || DATA_BASE;
@@ -417,6 +527,7 @@
     let maxWeeks = 1;
     let displayLimit = 10;
     let bgColor = '#f9fafc';
+    let selectionOpen = false;
 
     let allDates = [];
     let latestDate = '';
@@ -597,6 +708,264 @@
       });
     }
 
+    function rowTooltipHtml(d, dateStr) {
+      const dateLabel = formatDate(dateStr);
+      const org = modelToOrg[d.model];
+      let html = `<div style="text-align:center;margin-bottom:4px;"><b>${d.name}</b>${org ? '<br><span style="font-size:0.9em;">' + org + '</span>' : ''}</div>`;
+      html += `<table style="width:100%;margin-top:4px;border-spacing:0;">`;
+      html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">Date</td><td style="text-align:right;padding:2px 0;">${dateLabel}</td></tr>`;
+      if (LB.phone.isPhone() && activeSource === 'ALL') {
+        html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">Overall</td><td style="text-align:right;padding:2px 0;">${formatScore(d.score, 'ALL')}</td></tr>`;
+      }
+      html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">LMArena</td><td style="text-align:right;padding:2px 0;">${d.lma > 0 ? Math.round(d.lma).toLocaleString() : '—'}</td></tr>`;
+      html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">Artificial Analysis</td><td style="text-align:right;padding:2px 0;">${d.aa > 0 ? (d.aaPending ? LB.tooltip.singleScoreHtml(d, Math.round(d.aa)) : Math.round(d.aa)) + LB.aaIndex.label(d.aaVersion, dateStr) : '—'}</td></tr>`;
+      html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">LiveBench</td><td style="text-align:right;padding:2px 0;">${d.lb > 0 ? d.lb.toFixed(2) : '—'}</td></tr>`;
+      html += `</table>`;
+      if (d.aaPending) html += LB.aaIndex.pendingNoteHtml(d.aaVersion);
+      if (d.deactivated) {
+        html += LB.tooltip.deactivatedDisclaimerHtml;
+      }
+      return html;
+    }
+
+    function clearSelection() {
+      if (!selectionOpen) return;
+      selectionOpen = false;
+      clearHighlight();
+    }
+
+    function openTapTooltip(event, html) {
+      selectionOpen = true;
+      tooltip.html(html).style('opacity', 1);
+      LB.tooltip.position(tooltip, event);
+    }
+
+    function selectModel(event, d, dateStr) {
+      highlightModel(d.model);
+      openTapTooltip(event, rowTooltipHtml(d, dateStr));
+    }
+
+    function fitText(node, text, maxWidth) {
+      const fits = value => {
+        node.textContent = value;
+        return node.getComputedTextLength() <= maxWidth;
+      };
+      if (fits(text)) return '';
+      const words = text.split(' ');
+      for (let count = words.length - 1; count > 0; count--) {
+        if (fits(words.slice(0, count).join(' '))) return words.slice(count).join(' ');
+      }
+      cutText(node, text, maxWidth);
+      return '';
+    }
+
+    function cutText(node, text, maxWidth) {
+      node.textContent = text;
+      let cut = text;
+      while (node.getComputedTextLength() > maxWidth && cut.length > 1) {
+        cut = cut.slice(0, -1).trimEnd();
+        node.textContent = cut + '…';
+      }
+    }
+
+    function renderPhoneChart({ container, svg, width, height, pastTop, latestTop, badges, outBadges, agoLabel, lineKey, switchMarkers }) {
+      clearSelection();
+
+      const edge = 6;
+      const headHeight = 38;
+      const topPad = 2;
+      const bottomPad = 6;
+      const badgeWidth = 25;
+      const badgeSlot = badgeWidth + 3;
+      const badgeHeight = 15;
+      const rowInset = 1;
+      const fontSize = width < 375 ? 11 : width < 560 ? 11.5 : 13;
+      const logoSize = width < 560 ? 14 : 16;
+      const rows = Math.max(pastTop.length, latestTop.length, 1);
+      const rowHeight = Math.max(30, Math.min(56, Math.floor((height - headHeight - topPad - bottomPad) / rows)));
+      const chartHeight = topPad + rows * rowHeight + bottomPad;
+      const midWidth = width < 560 ? Math.max(30, width * 0.09) : width * 0.24;
+      const leftWidth = (width - edge * 2 - midWidth - badgeSlot) / 2;
+      const rightWidth = leftWidth + badgeSlot;
+      const midLeftX = edge + leftWidth;
+      const midRightX = midLeftX + midWidth;
+      const rankDigits = Math.max(2, ...pastTop.concat(latestTop).map(d => String(d.rank).length));
+      const rankWidth = rankDigits * fontSize * 0.66;
+      const lineWidth = 2.5 * Math.max(0.6, Math.min(1.15, width / 900, height / 650));
+      const rowTop = i => topPad + i * rowHeight;
+      const rowMiddle = i => rowTop(i) + rowHeight / 2;
+
+      svg.attr('height', chartHeight).style('height', chartHeight + 'px');
+
+      const heads = d3.select(svg.node().parentNode).insert('svg', '#chart')
+        .attr('id', 'chart-heads')
+        .attr('width', width)
+        .attr('height', headHeight)
+        .style('background', bgColor);
+
+      [
+        { x: edge + leftWidth / 2, small: agoLabel, big: formatDate(pastDate) },
+        { x: midRightX + rightWidth / 2, small: 'LATEST', big: formatDate(latestDate) }
+      ].forEach(({ x, small, big }) => {
+        heads.append('text')
+          .attr('x', x).attr('y', 14)
+          .attr('text-anchor', 'middle')
+          .attr('font-size', 11).attr('font-weight', 600)
+          .attr('fill', '#666')
+          .text(small.charAt(0) + small.slice(1).toLowerCase());
+        heads.append('text')
+          .attr('x', x).attr('y', 30)
+          .attr('text-anchor', 'middle')
+          .attr('font-size', 13).attr('font-weight', 700)
+          .attr('fill', '#111')
+          .text(big);
+      });
+
+      const background = svg.append('g');
+      const lines = svg.append('g');
+      const markerLines = svg.append('g').attr('pointer-events', 'none');
+      const hits = svg.append('g');
+      const labels = svg.append('g').attr('pointer-events', 'none');
+
+      function drawBadge(group, x, y, text, fill, stroke) {
+        group.append('rect')
+          .attr('class', 'badge-rect')
+          .attr('x', x).attr('y', y - badgeHeight / 2)
+          .attr('width', badgeWidth).attr('height', badgeHeight)
+          .attr('fill', fill).attr('stroke', stroke);
+        group.append('text')
+          .attr('class', 'badge')
+          .attr('x', x + badgeWidth / 2).attr('y', y)
+          .attr('fill', '#fff')
+          .style('font-size', '9px')
+          .text(text);
+      }
+
+      function drawRow(d, i, side) {
+        const isLeft = side === 'left';
+        const x = isLeft ? edge : midRightX;
+        const columnWidth = isLeft ? leftWidth : rightWidth;
+        const y = rowMiddle(i);
+        const badge = isLeft ? outBadges[d.model] : badges[d.model];
+        const isOut = isLeft && !!badge;
+        const isNew = !isLeft && !!badge && badge.type === 'NEW';
+
+        background.append('rect')
+          .attr('class', 'bump-row-bg bump-tap')
+          .attr('x', x)
+          .attr('y', rowTop(i) + rowInset)
+          .attr('width', columnWidth + (isOut ? badgeSlot : 0))
+          .attr('height', rowHeight - rowInset * 2)
+          .attr('fill', isOut ? '#fef2f2' : isNew ? '#f0fdf4' : (i % 2 === 0 ? '#fff' : '#f5f6f8'))
+          .attr('stroke', isOut ? '#fecaca' : isNew ? '#bbf7d0' : '#e8e9ed')
+          .attr('stroke-width', 0.5)
+          .attr('data-model', d.model)
+          .on('click', event => selectModel(event, d, isLeft ? pastDate : latestDate));
+
+        const entry = labels.append('g')
+          .attr('class', 'bump-row')
+          .attr('data-model', d.model);
+        const rankX = x + 3 + rankWidth;
+        const logoX = rankX + 4;
+        const nameX = logoX + logoSize + 4;
+        const nameEnd = x + leftWidth - 3;
+
+        entry.append('text')
+          .attr('x', rankX).attr('y', y)
+          .attr('text-anchor', 'end').attr('dominant-baseline', 'central')
+          .attr('font-size', fontSize).attr('font-weight', 700)
+          .attr('fill', '#111')
+          .text(d.rank);
+
+        if (d.icon) {
+          entry.append('image')
+            .attr('href', d.icon)
+            .attr('x', logoX).attr('y', y - logoSize / 2)
+            .attr('width', logoSize).attr('height', logoSize);
+        }
+
+        const addName = () => entry.append('text')
+          .attr('x', nameX).attr('y', y)
+          .attr('dominant-baseline', 'central')
+          .attr('font-size', fontSize).attr('font-weight', 600)
+          .attr('fill', d.deactivated ? '#9ca3af' : isOut ? '#6b7280' : '#222')
+          .attr('font-style', d.deactivated ? 'italic' : null);
+        const name = addName();
+        const rest = fitText(name.node(), d.deactivated ? `! ${d.name}` : d.name, nameEnd - nameX);
+        if (rest) {
+          name.attr('y', y - fontSize * 0.58);
+          cutText(addName().attr('y', y + fontSize * 0.58).node(), rest, nameEnd - nameX);
+        }
+
+        if (!badge) return;
+        const badgeX = x + leftWidth;
+        if (isOut) drawBadge(entry, badgeX, y, 'OUT', '#ef4444', '#b91c1c');
+        else if (isNew) drawBadge(entry, badgeX, y, 'NEW', '#22c55e', '#15803d');
+        else if (badge.type === 'V2') drawBadge(entry, badgeX, y, '2.0', '#2756d3', '#1e3fa0');
+        else if (badge.type === 'V5') drawBadge(entry, badgeX, y, 'v5', '#7c3aed', '#5b21b6');
+        else drawBadge(entry, badgeX, y, badge.delta > 0 ? `+${badge.delta}` : `${badge.delta}`, '#9ca3af', '#6b7280');
+      }
+
+      pastTop.forEach((d, i) => drawRow(d, i, 'left'));
+      latestTop.forEach((d, i) => drawRow(d, i, 'right'));
+
+      pastTop.forEach((d, i) => {
+        const key = lineKey(d);
+        const li = latestTop.findIndex(other => lineKey(other) === key);
+        if (li === -1) return;
+        const path = d3.linkHorizontal()({
+          source: [midLeftX, rowMiddle(i)],
+          target: [midRightX, rowMiddle(li)]
+        });
+        lines.append('path')
+          .attr('class', 'bump-line')
+          .attr('d', path)
+          .attr('fill', 'none')
+          .attr('stroke', d.color)
+          .attr('stroke-width', lineWidth)
+          .attr('opacity', 0.55)
+          .attr('data-model', d.model);
+        hits.append('path')
+          .attr('class', 'bump-tap')
+          .attr('d', path)
+          .attr('fill', 'none')
+          .attr('stroke', 'transparent')
+          .attr('stroke-width', 14)
+          .on('click', event => selectModel(event, latestTop[li], latestDate));
+      });
+
+      switchMarkers.forEach((m, i) => {
+        const offset = i - (switchMarkers.length - 1) / 2;
+        const middle = (midLeftX + midRightX) / 2;
+        const chipX = middle + offset * (badgeWidth + 4);
+        const lineX = middle + offset * Math.min(badgeWidth + 4, midWidth / 3.5);
+        const styleLine = line => line
+          .attr('stroke', m.fill)
+          .attr('stroke-width', 1)
+          .attr('stroke-dasharray', '4 3')
+          .attr('opacity', 0.7);
+        styleLine(markerLines.append('line')
+          .attr('x1', lineX).attr('x2', lineX)
+          .attr('y1', 0).attr('y2', topPad + rows * rowHeight));
+        const chip = heads.append('g').attr('class', m.cls + ' bump-tap')
+          .on('click', event => {
+            clearSelection();
+            openTapTooltip(event, `<div style="max-width:220px;text-align:center;">${m.text}</div>`);
+          });
+        styleLine(chip.append('line')
+          .attr('x1', chipX).attr('x2', lineX)
+          .attr('y1', 18).attr('y2', headHeight));
+        drawBadge(chip, chipX - badgeWidth / 2, 10, m.label, m.fill, m.stroke);
+        chip.append('rect')
+          .attr('class', m.cls + '-hit')
+          .attr('x', chipX - badgeWidth / 2 - 2).attr('y', 0)
+          .attr('width', badgeWidth + 4).attr('height', headHeight)
+          .attr('fill', 'transparent');
+      });
+
+      if (container.clientWidth !== width) renderBumpChart();
+    }
+
     function renderBumpChart() {
       const container = document.getElementById('container1');
       const containerWidth = container.clientWidth;
@@ -605,6 +974,8 @@
 
       const svg = d3.select('#chart');
       svg.selectAll('*').remove();
+      svg.style('height', null);
+      d3.select('#chart-heads').remove();
       svg.attr('width', containerWidth);
 
       const pastSnapshot = LB.reconstructSnapshot(historyData, pastDate);
@@ -648,7 +1019,29 @@
         }
       });
 
-      const chartBottomClearance = Math.max(48, Math.min(90, containerHeight * 0.20));
+      const days = daysBetween(pastDate, latestDate);
+      let agoLabel;
+      if (days <= 0) agoLabel = 'EARLIER';
+      else if (days === 1) agoLabel = '1 DAY AGO';
+      else if (days < 14) agoLabel = `${days} DAYS AGO`;
+      else if (days < 60) { const wks = Math.round(days / 7); agoLabel = wks === 1 ? '1 WEEK AGO' : `${wks} WEEKS AGO`; }
+      else { const mos = Math.round(days / 30); agoLabel = mos === 1 ? '1 MONTH AGO' : `${mos} MONTHS AGO`; }
+
+      const lineKey = d => modeParam === 1
+        ? ((trackingMap[d.model] && trackingMap[d.model].logo) || d.model)
+        : d.model;
+
+      const switchMarkers = [];
+      if (spansRef) switchMarkers.push({ cls: 'ref-switch-marker', label: 'Ref', fill: '#0f766e', stroke: '#115e59', text: LB.referenceSwitch.markerText });
+      if (spansV2) switchMarkers.push({ cls: 'lb-v2-marker', label: '2.0', fill: '#2756d3', stroke: '#1e3fa0', text: LB.liveBench.markerText });
+      if (spansAaV5) switchMarkers.push({ cls: 'aa-v5-marker', label: 'v5', fill: '#7c3aed', stroke: '#5b21b6', text: LB.aaIndex.markerText });
+
+      if (LB.phone.isPhone()) {
+        renderPhoneChart({ container, svg, width: containerWidth, height: containerHeight, pastTop, latestTop, badges, outBadges, agoLabel, lineKey, switchMarkers });
+        return;
+      }
+
+      const chartBottomClearance =Math.max(48, Math.min(90, containerHeight * 0.20));
       const padding = { top: 58, bottom: chartBottomClearance, left: 16, right: 16 };
       const availableHeight = containerHeight - padding.top - padding.bottom;
       const maxRows = Math.max(pastTop.length, latestTop.length, 1);
@@ -695,14 +1088,6 @@
       const labelSmallFontSize = Math.max(9, Math.min(11, 10 * sizeFactor));
       const labelDateFontSize = Math.max(13, Math.min(20, 18 * sizeFactor));
 
-      const days = daysBetween(pastDate, latestDate);
-      let agoLabel;
-      if (days <= 0) agoLabel = 'EARLIER';
-      else if (days === 1) agoLabel = '1 DAY AGO';
-      else if (days < 14) agoLabel = `${days} DAYS AGO`;
-      else if (days < 60) { const wks = Math.round(days / 7); agoLabel = wks === 1 ? '1 WEEK AGO' : `${wks} WEEKS AGO`; }
-      else { const mos = Math.round(days / 30); agoLabel = mos === 1 ? '1 MONTH AGO' : `${mos} MONTHS AGO`; }
-
       const topY = Math.min(startYLeft, startYRight);
       const dateY = topY - 10;
       const smallY = dateY - labelDateFontSize - 4;
@@ -724,23 +1109,6 @@
           .attr('fill', '#111')
           .text(big);
       });
-
-      function rowTooltipHtml(d, dateStr) {
-        const dateLabel = formatDate(dateStr);
-        const org = modelToOrg[d.model];
-        let html = `<div style="text-align:center;margin-bottom:4px;"><b>${d.name}</b>${org ? '<br><span style="font-size:0.9em;">' + org + '</span>' : ''}</div>`;
-        html += `<table style="width:100%;margin-top:4px;border-spacing:0;">`;
-        html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">Date</td><td style="text-align:right;padding:2px 0;">${dateLabel}</td></tr>`;
-        html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">LMArena</td><td style="text-align:right;padding:2px 0;">${d.lma > 0 ? Math.round(d.lma).toLocaleString() : '—'}</td></tr>`;
-        html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">Artificial Analysis</td><td style="text-align:right;padding:2px 0;">${d.aa > 0 ? (d.aaPending ? LB.tooltip.singleScoreHtml(d, Math.round(d.aa)) : Math.round(d.aa)) + LB.aaIndex.label(d.aaVersion, dateStr) : '—'}</td></tr>`;
-        html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">LiveBench</td><td style="text-align:right;padding:2px 0;">${d.lb > 0 ? d.lb.toFixed(2) : '—'}</td></tr>`;
-        html += `</table>`;
-        if (d.aaPending) html += LB.aaIndex.pendingNoteHtml(d.aaVersion);
-        if (d.deactivated) {
-          html += LB.tooltip.deactivatedDisclaimerHtml;
-        }
-        return html;
-      }
 
       function bindRowHover(selection, d, dateStr) {
         selection.on('mouseenter', event => {
@@ -786,10 +1154,6 @@
 
       const lineGroup = svg.append('g');
 
-      const lineKey = d => modeParam === 1
-        ? ((trackingMap[d.model] && trackingMap[d.model].logo) || d.model)
-        : d.model;
-
       pastTop.forEach((pd, pi) => {
         const pdKey = lineKey(pd);
         const li = latestTop.findIndex(ld => lineKey(ld) === pdKey);
@@ -813,10 +1177,6 @@
           .attr('class', 'bump-line');
       });
 
-      const switchMarkers = [];
-      if (spansRef) switchMarkers.push({ cls: 'ref-switch-marker', label: 'Ref', fill: '#0f766e', stroke: '#115e59', text: LB.referenceSwitch.markerText });
-      if (spansV2) switchMarkers.push({ cls: 'lb-v2-marker', label: '2.0', fill: '#2756d3', stroke: '#1e3fa0', text: LB.liveBench.markerText });
-      if (spansAaV5) switchMarkers.push({ cls: 'aa-v5-marker', label: 'v5', fill: '#7c3aed', stroke: '#5b21b6', text: LB.aaIndex.markerText });
       switchMarkers.forEach((m, mi) => {
         const markerW = statusBadgeWidth;
         const markerX = (midLeftX + midRightX) / 2 + (mi - (switchMarkers.length - 1) / 2) * (markerW + 4);
@@ -1118,8 +1478,8 @@
       const max = parseInt(slider.max, 10) || 1;
       const pct = max > min ? (v - min) / (max - min) : 0.5;
       const wrapperW = wrapper.clientWidth;
-      const thumbHalf = 9; // 18px thumb / 2
-      const x = thumbHalf + pct * Math.max(0, wrapperW - 18);
+      const thumbHalf = LB.phone.isPhone() ? 18 : 9;
+      const x = thumbHalf + pct * Math.max(0, wrapperW - thumbHalf * 2);
       tip.style.left = x + 'px';
       if (fill) fill.style.left = x + 'px';
     }
@@ -1139,13 +1499,23 @@
       if (!footer) return;
 
       LB.vizControls.renderFilterLegend({
-        container: footer,
+        container: document.getElementById('legend-host'),
+        center: false,
         paletteMode,
         activeOsFilter,
         hiddenGeos,
         geoColors: { US: '#ec787a', China: '#fadb56', France: '#5c5a74' },
         matchOsBorder: true,
-        extraHtml: `
+        onChange: state => {
+          activeOsFilter = state.activeOsFilter;
+          hiddenGeos = state.hiddenGeos;
+          renderBumpChart();
+          renderLegend();
+        }
+      });
+
+      if (!footer.querySelector('#slider-container')) {
+        footer.insertAdjacentHTML('beforeend', `
           <div id="slider-container">
             <div class="slider-side-label left" id="slider-start-date">—</div>
             <div class="slider-wrapper">
@@ -1156,14 +1526,8 @@
             </div>
             <div class="slider-side-label right">Today</div>
           </div>
-        `,
-        onChange: state => {
-          activeOsFilter = state.activeOsFilter;
-          hiddenGeos = state.hiddenGeos;
-          renderBumpChart();
-          renderLegend();
-        }
-      });
+        `);
+      }
 
       const sliderEl = footer.querySelector('#period-slider');
       if (sliderEl && sliderEl.dataset.lbBound !== '1') {
@@ -1287,6 +1651,16 @@
           renderBumpChart();
           updateSliderValueLabel();
         });
+
+        window.matchMedia(LB.phone.QUERY).addEventListener('change', () => {
+          clearSelection();
+          LB.vizControls.setActiveTab(activeSource);
+          renderBumpChart();
+          updateSliderValueLabel();
+        });
+
+        LB.phone.onTapAway('.bump-tap', clearSelection);
+        document.getElementById('container1').addEventListener('scroll', clearSelection, { passive: true });
       });
     }
 

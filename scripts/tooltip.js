@@ -61,9 +61,26 @@
     const pageY = event.pageY == null ? event.clientY + window.scrollY : event.pageY;
     const clientX = event.clientX == null ? pageX - window.scrollX : event.clientX;
     const placeRight = clientX < window.innerWidth / 2;
+    const phone = !!(LB.phone && LB.phone.isPhone());
+    if (node && phone) {
+      node.style.left = '0px';
+      node.style.top = '0px';
+    }
     const tooltipWidth = node ? node.offsetWidth : 0;
-    const left = placeRight ? pageX + offsetX : pageX - tooltipWidth - offsetX;
-    const top = pageY + offsetY;
+    let left = placeRight ? pageX + offsetX : pageX - tooltipWidth - offsetX;
+    let top = pageY + offsetY;
+    if (node && phone) {
+      const edge = 8;
+      const viewWidth = document.documentElement.clientWidth;
+      const viewHeight = window.innerHeight;
+      const clamp = (value, size, available) => Math.max(edge, Math.min(value, available - size - edge));
+      const above = pageY - node.offsetHeight - 16;
+      const below = pageY + 24;
+      const fits = above >= edge || below + node.offsetHeight + edge <= viewHeight;
+      const beside = pageX < viewWidth / 2 ? pageX + 16 : pageX - tooltipWidth - 16;
+      left = clamp(fits ? pageX - tooltipWidth / 2 : beside, tooltipWidth, viewWidth);
+      top = clamp(above >= edge ? above : below, node.offsetHeight, viewHeight);
+    }
 
     if (typeof tooltip.style === 'function') {
       tooltip.style('left', left + 'px').style('top', top + 'px');

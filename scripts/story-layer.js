@@ -13,6 +13,8 @@
   const MARK_FADE_IN_MS = 250;
   const MARK_FADE_OUT_MS = 400;
   const INK = '#0f172a';
+  const STRIP_H = 42;
+  const PHONE_KPI_SIZES = [22, 20, 18, 16, 14, 13];
 
   function computeGapSeries(data) {
     const byDay = new Map();
@@ -69,6 +71,13 @@
       .map(k => ({ id: k.id, name: k.name, t: k.p.t, gap: k.p.gap, openModel: k.p.open.model, propModel: k.p.prop.model, openScore: k.p.open.score, propScore: k.p.prop.score }));
   }
 
+  function nowMarkLine(data, x, y) {
+    const now = gapKeyPoints(computeGapSeries(data)).find(k => k.id === 'now');
+    if (!now) return null;
+    const at = x(new Date(now.t));
+    return [at, y(now.openScore), at, y(now.propScore)];
+  }
+
   function formatGap(question, v, short) {
     const value = question === 'ALL' ? v.toFixed(3) : question === 'LMArena' ? String(Math.round(v)) : v.toFixed(1);
     return `${value} ${short ? 'pts' : 'points'}`;
@@ -103,6 +112,8 @@
     const anim = { cursor: null, start: null, end: null, rafId: null, lastTs: null, hold: null, done: new Set(), appeared: new Map(), marks: new Map(), speed: 1, keys: [] };
     let ctx = null;
     let L = null;
+    let phoneBox = null;
+    const isPhone = () => !!(LB.phone && LB.phone.isPhone());
 
     playEl.addEventListener('click', () => {
       autoplayPending = false;
@@ -177,7 +188,9 @@
       ctx.ox = ox;
       ctx.oy = oy;
       ctx.lineBox = ctx.active ? { left: ox + c.margin.left, top: oy + c.margin.top, bottom: oy + c.margin.top + c.innerH } : null;
-      if (ctx.active) {
+      if (!isPhone()) phoneBox = null;
+      if (ctx.active && !phoneBox) {
+        raceEl.classList.remove('kpi-strip');
         raceEl.style.left = `${ox + c.margin.left + Math.min(36, c.innerW * 0.04)}px`;
         raceEl.style.top = `${oy + c.margin.top + Math.min(16, c.innerH * 0.03)}px`;
       }
@@ -204,6 +217,12 @@
       const text = g.select('.hm-label').attr('x', x).attr('y', mid).text(ctx.fmtGap(gap));
       const half0 = text.node().getComputedTextLength() / 2;
       if (x - half0 < -ctx.margin.left + 2 || x + half0 > ctx.innerW + ctx.margin.right - 2) text.text(ctx.fmtGap(gap, true));
+      if (isPhone()) {
+        const halfW = text.node().getComputedTextLength() / 2;
+        const at = Math.max(halfW + 3, Math.min(x, ctx.innerW + ctx.margin.right - halfW - 4));
+        text.attr('x', at);
+        hideNamesUnder({ x: at - halfW - 2, y: mid - 8, w: 2 * halfW + 4, h: 16 });
+      }
       const half = text.node().getBBox().height / 2 + 3;
       const topEnd = Math.min(mid - half, y1), botStart = Math.max(mid + half, y2);
       g.select('.hm-top').attr('x1', x).attr('x2', x).attr('y1', y2).attr('y2', topEnd)
@@ -214,6 +233,11 @@
       g.select('.hm-tick-bottom').attr('x1', x - 3).attr('x2', x + 3).attr('y1', y1).attr('y2', y1);
     }
 
+    function hideNamesUnder(box) {
+      L.labels.selectAll('text').style('visibility', d => (box && d.labelW
+        && overlaps(box, { x: d.lx, y: d.ly - 6, w: d.labelW, h: 12 }) ? 'hidden' : null));
+    }
+
     function showHoverGap(event) {
       if (!ctx || !ctx.active || anim.cursor != null || !ctx.gapSeries.length) return;
       const mx = d3.pointer(event, L.root.node())[0];
@@ -221,6 +245,7 @@
       let gp = null;
       for (const p of ctx.gapSeries) { if (p.t <= t) gp = p; else break; }
       if (!gp) { hideHoverGap(); return; }
+      if (isPhone() && opts.onGapShown) opts.onGapShown();
       drawGapLine(L.hoverMark, mx, ctx.y(gp.open.score), ctx.y(gp.prop.score), gp.gap);
       L.gapMarks.style('opacity', 0.25);
     }
@@ -229,6 +254,7 @@
       if (!L) return;
       L.hoverMark.style('display', 'none');
       L.gapMarks.style('opacity', null);
+      hideNamesUnder(null);
     }
 
     function measureNameWidths() {
@@ -244,7 +270,66 @@
 
     const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+    function placeControls(c) {
+      phoneBox = null;
+      const records = frontierRecords(c.data);
+      if (!records.open.length || !records.prop.length) return { x: 0, y: 0, w: 0, h: 0 };
+      const lastT = Math.max(...c.data.filter(d => d.date).map(d => d.date.getTime()), todayUtc());
+      const obstacles = c.data.map(d => ({ x: c.x(d.xv) - c.dotR - 4, y: c.y(d.score) - c.dotR - 4, w: 2 * c.dotR + 8, h: 2 * c.dotR + 8 }));
+      [records.open, records.prop].forEach(list => list.forEach((r, i) => {
+        const x0 = c.x(new Date(r.t)), y0 = c.y(r.score);
+        const next = list[i + 1];
+        const x1 = c.x(new Date(next ? next.t : lastT));
+        obstacles.push({ x: x0, y: y0 - 3, w: x1 - x0, h: 6 });
+        if (next) obstacles.push({ x: x1 - 3, y: c.y(next.score), w: 6, h: y0 - c.y(next.score) });
+        else obstacles.push({ x: x0 - 120, y: y0 - 13, w: 120, h: 26 });
+      }));
+      const shown = valueEl.textContent;
+      valueEl.textContent = monthsBehindAt(records, lastT) >= 10 ? '00.0' : '0.0';
+      raceEl.hidden = false;
+      raceEl.classList.toggle('kpi-strip', !!c.strip);
+      const measure = (below, size) => {
+        raceEl.classList.toggle('kpi-below', below);
+        kpiEl.style.setProperty('--kpi-num', `${size}px`);
+        const r = raceEl.getBoundingClientRect();
+        return { w: Math.ceil(r.width), h: Math.ceil(r.height) };
+      };
+      const put = box => {
+        raceEl.style.left = `${c.margin.left + box.x}px`;
+        raceEl.style.top = `${c.margin.top + box.y}px`;
+        phoneBox = { x: box.x - 4, y: box.y - 4, w: box.w + 8, h: box.h + 8 };
+      };
+      const search = () => {
+        if (c.strip) {
+          const maxW = c.margin.left + c.innerW + c.margin.right - 16;
+          let box = null;
+          for (const size of PHONE_KPI_SIZES) {
+            box = measure(false, size);
+            if (box.w <= maxW) break;
+          }
+          put({ ...box, x: Math.min(4, c.innerW + c.margin.right - 8 - box.w), y: 4 - c.margin.top });
+          return;
+        }
+        for (const corner of c.innerW > c.innerH ? ['top-left', 'bottom-right'] : ['top-left']) {
+          for (const size of PHONE_KPI_SIZES) {
+            for (const below of [false, true]) {
+              const m = measure(below, size);
+              const box = corner === 'top-left' ? { ...m, x: 10, y: 2 } : { ...m, x: c.innerW - m.w - 4, y: c.innerH - m.h - 8 };
+              if (box.x < 4 || box.y < 0 || box.y + box.h > c.innerH) continue;
+              if (obstacles.some(o => overlaps(o, box))) continue;
+              put(box);
+              return;
+            }
+          }
+        }
+      };
+      search();
+      valueEl.textContent = shown;
+      return phoneBox;
+    }
+
     function fitKpi() {
+      if (phoneBox) return;
       const contRect = container.getBoundingClientRect();
       const nameWidth = measureNameWidths();
       const px0 = ctx.ox + ctx.margin.left, py0 = ctx.oy + ctx.margin.top;
@@ -301,6 +386,7 @@
         if (!r.width || !plotRect) return;
         fixed.push({ x: r.left - plotRect.e - 6, y: r.top - plotRect.f - 6, w: r.width + 12, h: r.height + 12 });
       });
+      if (phoneBox) fixed.push(phoneBox);
       sel.each(function (k) {
         const g = d3.select(this);
         const x = ctx.x(new Date(k.t));
@@ -328,7 +414,7 @@
         if (k.id !== 'now') labels.push(lead + ctx.fmtGap(k.gap, true));
         const mid = (y1 + y2) / 2;
         let spot = null;
-        for (const fs of [16.5, 13.5, 11]) {
+        for (const fs of phoneBox ? [13, 11] : [16.5, 13.5, 11]) {
           for (const label of labels) {
             text.text(label).style('font-size', `${fs}px`);
             const tw = text.node().getComputedTextLength(), th = Math.round(fs * 1.15);
@@ -516,9 +602,11 @@
       render,
       stop,
       hide,
+      placeControls,
+      hideGap: hideHoverGap,
       state: () => ({ playing: anim.cursor != null, hold: anim.hold ? anim.hold.key.id : null, cursor: anim.cursor, end: anim.end, keys: anim.keys.slice(), active: !!(ctx && ctx.active), monthsBehind: valueEl.textContent })
     };
   }
 
-  LB.storyLayer = { create, computeGapSeries, frontierRecords, monthsBehindAt, gapKeyPoints, formatGap, autoplayWanted, todayUtc, DAY_MS, DAYS_PER_MONTH };
+  LB.storyLayer = { create, computeGapSeries, frontierRecords, monthsBehindAt, gapKeyPoints, nowMarkLine, formatGap, autoplayWanted, todayUtc, STRIP_H, DAY_MS, DAYS_PER_MONTH };
 })(typeof window !== 'undefined' ? window : globalThis);

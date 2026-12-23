@@ -13,6 +13,7 @@
     <script src="scripts/util.js"></script>
     <script src="scripts/tooltip.js"></script>
     <script src="scripts/viz-controls.js"></script>
+    <script src="components/phone-layout.js"></script>
     <script src="scripts/data-loader.js"></script>
     <script src="scripts/aggregation.js"></script>
     <script src="scripts/story-layer.js"></script>
@@ -350,19 +351,56 @@
             }
         }
 
-        @media (max-width:540px) {
-            .viz-grid.display-mode-0 {
-                grid-template-rows: 1fr !important;
-            }
+        .phone-sheet .c2-controls > div:first-child {
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 12px !important;
+        }
 
-            .viz-grid.display-mode-0 #container2,
-            .viz-grid.display-mode-0 #footnote-container {
-                display: none !important;
-            }
+        .phone-sheet .c2-controls > div:first-child > div {
+            justify-content: space-between;
+        }
 
-            .viz-grid.display-mode-0 #container1 {
-                grid-row: 1 !important;
-            }
+        .phone .scatter-label {
+            font-size: 11px;
+        }
+
+        .phone .axis-label {
+            font-size: 11px;
+        }
+
+        .phone .gap-mark-label {
+            font-size: 12px;
+        }
+
+        .phone #raceControls {
+            align-items: center;
+            gap: 10px;
+            pointer-events: none;
+        }
+
+        .phone #raceControls.kpi-below {
+            align-items: flex-start;
+            gap: 6px;
+        }
+
+        .phone #raceControls .play-button {
+            min-height: 36px;
+            padding: 0 12px;
+            gap: 6px;
+            font-size: 13px;
+            pointer-events: auto;
+        }
+
+        .phone #raceControls .play-button svg {
+            width: 10px;
+            height: 10px;
+        }
+
+        .phone #raceControls.kpi-strip .kpi {
+            display: flex;
+            align-items: baseline;
+            gap: 0.25em;
         }
     </style>
 </head>
@@ -472,7 +510,124 @@
 
         const parseNum = LB.util.parseNum;
         const displayName = LB.util.displayName;
-        const story = LB.storyLayer.create({ container: document.getElementById('container1') });
+        const story = LB.storyLayer.create({ container: document.getElementById('container1'), onGapShown: clearTap });
+
+        const TAP_REACH = 22;
+        const PHONE_LABEL_H = 13;
+        let tapPoints = [];
+        let tapped = null;
+        let showDotTooltip = null;
+
+        LB.phone.init({ controls: ['.c2-controls', '#footnote-container'] });
+        LB.phone.onTapAway('#chart', clearTap);
+        document.getElementById('chart').addEventListener('click', onChartTap, true);
+
+        function clearTap() {
+            if (!LB.phone.isPhone() && !tapped) return;
+            if (tapped) tapped.node.setAttribute('r', tapped.r);
+            tapped = null;
+            tooltip.style('opacity', 0);
+        }
+
+        function onChartTap(event) {
+            if (!LB.phone.isPhone() || !chartLayers) return;
+            clearTap();
+            if (!tapPoints.length || story.state().playing) return;
+            const [mx, my] = d3.pointer(event, chartLayers.root.node());
+            const nearest = d3.least(tapPoints, p => Math.hypot(p.x - mx, p.y - my));
+            if (Math.hypot(nearest.x - mx, nearest.y - my) > TAP_REACH) return;
+            const node = chartLayers.dots.selectAll('circle').filter(d => d.model === nearest.d.model).node();
+            if (!node) return;
+            event.stopPropagation();
+            story.hideGap();
+            const radius = new Map(tapPoints.map(p => [p.d.model, p.r]));
+            chartLayers.dots.selectAll('circle').filter(d => radius.has(d.model)).attr('r', d => radius.get(d.model));
+            const box = node.getBoundingClientRect();
+            showDotTooltip(node, nearest.d, { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
+            tapped = { node, r: nearest.r };
+        }
+
+        function phoneDateTicks(x, innerW, margin) {
+            const half = 26;
+            const all = x.ticks(Math.max(4, Math.floor(innerW / 55)))
+                .filter(v => x(v) - half > -margin.left && x(v) + half < innerW + margin.right);
+            if (all.length < 2) return all;
+            const spacing = d3.min(d3.pairs(all), ([a, b]) => x(b) - x(a));
+            const step = Math.max(1, Math.ceil(66 / spacing));
+            const picks = d3.range(step).map(offset => all.filter((v, i) => i % step === offset));
+            return d3.greatest(picks, p => p.filter(v => v.getMonth() === 0).length * 100 + p.length);
+        }
+
+        function phoneCostTicks(x, count) {
+            let last = -Infinity;
+            return x.ticks(count).filter(v => {
+                if (x(v) - last < 44) return false;
+                last = x(v);
+                return true;
+            });
+        }
+
+        function segmentHitsBox([ax, ay, bx, by], box) {
+            const dx = bx - ax, dy = by - ay;
+            let from = 0, to = 1;
+            for (const [p, q] of [[-dx, ax - box.x], [dx, box.x + box.w - ax], [-dy, ay - box.y], [dy, box.y + box.h - ay]]) {
+                if (p === 0) { if (q < 0) return false; continue; }
+                const r = q / p;
+                if (p < 0) from = Math.max(from, r);
+                else to = Math.min(to, r);
+            }
+            return from < to;
+        }
+
+        function placePhoneLabels(labels, layers, { innerW, innerH, margin, dotR, segments, dividers, reserved }) {
+            const hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+            const frontier = LB.computeFrontier(labels.map(d => ({ model: d.model, score: d.score, date: d.date, group: trendlineGroupKey(d) })));
+            const time = d => (d.date ? d.date.getTime() : 0);
+            const newest = d3.rank(labels, (a, b) => time(b) - time(a));
+            const highest = d3.rank(labels, (a, b) => b.score - a.score);
+            const leaders = new Set(d3.rollup(labels, group => d3.greatest(group, d => d.score).model, trendlineGroupKey).values());
+            const rank = new Map(labels.map((d, i) => [d.model, newest[i] + highest[i]
+                + (leaders.has(d.model) ? 0 : 1000) + (frontier.has(d.model) ? 0 : 10000)]));
+            const dots = labels.map(d => ({ x: d.x0 - dotR - 1.5, y: d.y0 - dotR - 1.5, w: 2 * dotR + 3, h: 2 * dotR + 3 }));
+            const taken = reserved ? [reserved] : [];
+            const probe = layers.svg.append('text').attr('class', 'scatter-label').style('visibility', 'hidden');
+            labels.slice().sort((a, b) => rank.get(a.model) - rank.get(b.model)).forEach(d => {
+                probe.style('font-style', d.deactivated ? 'italic' : null).text(labelText(d));
+                const w = Math.ceil(probe.node().getComputedTextLength());
+                const side = dotR + 4;
+                const up = dotR + 8;
+                const spots = [
+                    [d.x0 + side, d.y0],
+                    [d.x0 - side - w, d.y0],
+                    [d.x0 - w - 1, d.y0 - up],
+                    [d.x0 + 1, d.y0 + up],
+                    [d.x0 + 1, d.y0 - up],
+                    [d.x0 - w - 1, d.y0 + up],
+                    [d.x0 - w / 2, d.y0 - up],
+                    [d.x0 - w / 2, d.y0 + up]
+                ];
+                let best = null;
+                spots.forEach(([lx, ly], order) => {
+                    const box = { x: lx - 2, y: ly - PHONE_LABEL_H / 2, w: w + 4, h: PHONE_LABEL_H };
+                    if (box.x < 2 || box.x + box.w > innerW + margin.right - 2 || box.y < -margin.top + 1 || box.y + box.h > innerH - 1) return;
+                    if (taken.some(o => hits(o, box)) || dots.some(o => o !== dots[labels.indexOf(d)] && hits(o, box))) return;
+                    const crossings = segments.filter(s => segmentHitsBox(s, box)).length;
+                    if (crossings && !leaders.has(d.model)) return;
+                    const cost = (crossings + dividers.filter(s => segmentHitsBox(s, box)).length) * 10 + order;
+                    if (!best || cost < best.cost) best = { lx, ly, box, cost };
+                });
+                d.labelled = !!best;
+                d.labelW = w;
+                d.lx = best ? best.lx : d.x0;
+                d.ly = best ? best.ly : d.y0;
+                if (best) taken.push(best.box);
+            });
+            probe.remove();
+        }
+
+        function labelText(d) {
+            return d.deactivated ? `! ${displayName(d.name)}` : displayName(d.name);
+        }
 
         function load() {
             const query = LB.vizControls.readQuery({
@@ -542,8 +697,12 @@
 
                 updateChart();
                 window.addEventListener('resize', () => {
+                    if (LB.phone.isPhone()) tooltip.style('opacity', 0).style('left', '0px').style('top', '0px');
                     if (resizeTimer) clearTimeout(resizeTimer);
-                    resizeTimer = setTimeout(updateChart, 100);
+                    resizeTimer = setTimeout(() => {
+                        LB.vizControls.setActiveTab(active.question);
+                        updateChart();
+                    }, 100);
                 });
             });
         }
@@ -810,6 +969,11 @@
             const height = container.clientHeight;
             if (width <= 0 || height <= 0) return;
 
+            const phone = LB.phone.isPhone();
+            const landscape = phone && width > height;
+            if (tapped) clearTap();
+            tapPoints = [];
+
             const layers = ensureLayers();
             const svg = layers.svg;
             svg.attr('width', width).attr('height', height).attr('viewBox', `0 0 ${width} ${height}`);
@@ -819,7 +983,7 @@
 
             if (data.length === 0) {
                 const field = xMode === 1 ? 'cost_output' : 'release_date';
-                const msg = skippedNoX > 0
+                const msg = skippedNoX > 0 && !phone
                     ? `No models have a ${field} set in tracking.json (${skippedNoX} skipped)`
                     : 'No data';
                 layers.empty
@@ -834,20 +998,11 @@
             layers.empty.transition(t).style('opacity', 0);
             layers.root.transition(t).style('opacity', 1);
 
-            const margin = { top: 28, right: 110, bottom: 60, left: 80 };
+            const margin = landscape ? { top: 10, right: 18, bottom: 26, left: 44 }
+                : phone ? { top: 12, right: 18, bottom: 44, left: 56 }
+                : { top: 28, right: 110, bottom: 60, left: 80 };
             const innerW = Math.max(50, width - margin.left - margin.right);
-            const innerH = Math.max(50, height - margin.top - margin.bottom);
-
-            layers.root.attr('transform', `translate(${margin.left},${margin.top})`);
-            layers.gridX.attr('transform', `translate(0,${innerH})`);
-            layers.axisX.attr('transform', `translate(0,${innerH})`);
-
-            layers.xLabel
-                .attr('x', margin.left + innerW / 2).attr('y', height - 18)
-                .text(getXAxisTitle());
-            layers.yLabel
-                .attr('transform', `translate(20,${margin.top + innerH / 2}) rotate(-90)`)
-                .text('Score');
+            let innerH = Math.max(50, height - margin.top - margin.bottom);
 
             const costMode = xMode === 1;
             const storyActive = !costMode && paletteMode === 1 && lineMode === 1;
@@ -885,20 +1040,54 @@
             const upperBound = yExtent[1] + bottomPad;
             const y = d3.scaleLinear().domain([niceLower, upperBound]).range([innerH, 0]);
 
-            const fmt = getValueFormatter();
+            const dotR = phone ? 4.5 : Math.max(3.5, Math.min(6, innerW / 200));
 
-            layers.gridY.transition(t).call(d3.axisLeft(y).tickSize(-innerW).tickFormat(''));
+            let reserved = null;
+            if (phone && storyActive) {
+                const plot = { data, x, y, innerW, margin, dotR };
+                reserved = story.placeControls({ ...plot, innerH });
+                if (!reserved) {
+                    margin.top += LB.storyLayer.STRIP_H;
+                    innerH = Math.max(50, height - margin.top - margin.bottom);
+                    y.range([innerH, 0]);
+                    reserved = story.placeControls({ ...plot, innerH, strip: true });
+                }
+            }
+
+            layers.root.attr('transform', `translate(${margin.left},${margin.top})`);
+            layers.gridX.attr('transform', `translate(0,${innerH})`);
+            layers.axisX.attr('transform', `translate(0,${innerH})`);
+
+            layers.xLabel
+                .attr('x', margin.left + innerW / 2).attr('y', height - (phone ? 7 : 18))
+                .style('display', landscape ? 'none' : null)
+                .text(getXAxisTitle());
+            layers.yLabel
+                .attr('transform', `translate(${phone ? 13 : 20},${margin.top + innerH / 2}) rotate(-90)`)
+                .style('display', landscape ? 'none' : null)
+                .text('Score');
+
+            const fmt = getValueFormatter();
+            const yTickCount = phone ? Math.max(3, Math.floor(innerH / (landscape ? 50 : 75))) : 8;
+
+            layers.gridY.transition(t).call(d3.axisLeft(y).ticks(phone ? yTickCount : 10).tickSize(-innerW).tickFormat(''));
             layers.gridY.selectAll('line').attr('stroke', '#e5e7eb');
             layers.gridY.select('.domain').attr('stroke', 'none');
 
             // At least 2 ticks, so narrow screens do not get overlapping dates.
-            const xTickCount = Math.max(2, Math.floor(innerW / 110));
+            const xTickCount = Math.max(2, Math.floor(innerW / (phone ? 75 : 110)));
             const costFmt = v => '$' + (v < 1 ? d3.format('.2~f')(v) : d3.format('~r')(v));
             const evenFmt = v => '$' + (v < 1 ? d3.format('.1~f')(v) : d3.format('.2~r')(v));
 
             // configure x ticks/grid per mode: time, evenly-spaced-log, linear, or natural log
             let setXTicks;
-            if (!costMode) {
+            if (phone && !costMode) {
+                const dateTicks = phoneDateTicks(x, innerW, margin);
+                setXTicks = ax => ax.tickValues(dateTicks).tickFormat(d3.timeFormat('%b %Y'));
+            } else if (phone && xAxisScale !== 'even') {
+                const costTicks = phoneCostTicks(x, xTickCount);
+                setXTicks = ax => ax.tickValues(costTicks).tickFormat(costFmt);
+            } else if (!costMode) {
                 setXTicks = ax => ax.ticks(xTickCount).tickFormat(d3.timeFormat('%b %Y'));
             } else if (xAxisScale === 'even') {
                 const [d0, d1] = x.domain();
@@ -918,12 +1107,13 @@
             layers.axisX.selectAll('text').attr('font-size', 11).attr('fill', '#374151');
             layers.axisX.select('.domain').attr('stroke', '#9ca3af');
 
-            layers.axisY.transition(t).call(d3.axisLeft(y).ticks(8).tickFormat(fmt));
+            layers.axisY.transition(t).call(d3.axisLeft(y).ticks(yTickCount).tickFormat(fmt));
             layers.axisY.selectAll('text').attr('font-size', 11).attr('fill', '#374151');
             layers.axisY.select('.domain').attr('stroke', '#9ca3af');
 
             // cost mode replaces trend lines with quadrant divider lines
             const trendData = [];
+            const segments = [];
             if (!costMode) {
                 const stepLine = d3.line().x(p => x(p.xv)).y(p => y(p.score)).curve(d3.curveStepAfter);
                 const groups = d3.group(data, d => trendlineGroupKey(d));
@@ -940,6 +1130,10 @@
                         if (xNum(lr) < xNum({ xv: lastXv })) records.push({ xv: lastXv, score: lr.score });
                         if (records.length < 2) return;
                         path = stepLine(records);
+                        d3.pairs(records).forEach(([a, b]) => {
+                            const ax = x(a.xv), ay = y(a.score), bx = x(b.xv), by = y(b.score);
+                            segments.push([ax, ay, bx, ay], [bx, ay, bx, by]);
+                        });
                     } else {
                         const reg = linearRegression(pts);
                         if (!reg) return;
@@ -947,6 +1141,7 @@
                         const xMax = d3.max(pts, xNum);
                         const toX = v => x(costMode ? v : new Date(v));
                         path = `M ${toX(xMin)} ${y(reg.slope * xMin + reg.intercept)} L ${toX(xMax)} ${y(reg.slope * xMax + reg.intercept)}`;
+                        segments.push([toX(xMin), y(reg.slope * xMin + reg.intercept), toX(xMax), y(reg.slope * xMax + reg.intercept)]);
                     }
                     trendData.push({ key, color: trendlineGroupColor(key), path, dash: lineMode === 1 ? 'none' : null });
                 });
@@ -986,11 +1181,16 @@
                 lx: px(d) + 8,
                 ly: y(d.score)
             }));
-            resolveLabelCollisions(labelObjs, innerH);
+            if (phone) {
+                const dividers = quadData.map(q => [q.x1, q.y1, q.x2, q.y2]);
+                const nowLine = storyActive && LB.storyLayer.nowMarkLine(data, x, y);
+                if (nowLine) segments.push(nowLine, nowLine);
+                placePhoneLabels(labelObjs, layers, { innerW, innerH, margin, dotR, segments, dividers, reserved });
+            } else {
+                resolveLabelCollisions(labelObjs, innerH);
+            }
 
-            const dotR = Math.max(3.5, Math.min(6, innerW / 200));
-
-            const labelLineData = labelObjs.filter(d => Math.abs(d.ly - d.y0) > 6);
+            const labelLineData = phone ? [] : labelObjs.filter(d => Math.abs(d.ly - d.y0) > 6);
             const llSel = layers.labelLines.selectAll('line').data(labelLineData, d => d.model);
             llSel.exit().transition(t).style('opacity', 0).remove();
             const llEnter = llSel.enter().append('line').attr('class', 'label-line')
@@ -1060,9 +1260,9 @@
                 return cell;
             };
 
-            layers.dots.selectAll('circle')
-                .on('mouseover', function (event, d) {
-                    d3.select(this).interrupt().attr('r', radiusFor(d) + 2);
+            tapPoints = data.map(d => ({ d, x: px(d), y: y(d.score), r: radiusFor(d) }));
+            showDotTooltip = (node, d, event) => {
+                    d3.select(node).interrupt().attr('r', radiusFor(d) + 2);
                     const org = modelToOrg[d.model];
                     const head = `<div style="text-align:center;margin-bottom:4px;"><b>${d.name}</b>${org ? '<br><span style="font-size:0.9em;">' + org + '</span>' : ''}</div>`;
                     let body;
@@ -1116,9 +1316,13 @@
                         + (anyUntracked ? LB.tooltip.disclaimerHtml : '')
                         + (anyEstimated ? LB.tooltip.estimatedDisclaimerHtml : '')
                         + (d.deactivated ? LB.tooltip.deactivatedDisclaimerHtml : '');
+                    if (phone) tooltip.style('left', '0px').style('top', '0px');
                     tooltip.style('opacity', 1).html(head + body + note);
                     LB.tooltip.position(tooltip, event);
-                })
+            };
+
+            layers.dots.selectAll('circle')
+                .on('mouseover', function (event, d) { showDotTooltip(this, d, event); })
                 .on('mousemove', function (event) {
                     LB.tooltip.position(tooltip, event);
                 })
@@ -1127,7 +1331,7 @@
                     tooltip.style('opacity', 0);
                 });
 
-            const labelSel = layers.labels.selectAll('text').data(labelObjs, d => d.model);
+            const labelSel = layers.labels.selectAll('text').data(phone ? labelObjs.filter(d => d.labelled) : labelObjs, d => d.model);
             labelSel.exit().transition(t).style('opacity', 0).remove();
             const labelEnter = labelSel.enter().append('text')
                 .attr('class', 'scatter-label')
@@ -1137,9 +1341,9 @@
                 .attr('fill', d => d.deactivated ? LB.tooltip.deactivatedColor : d.color)
                 .style('font-style', d => d.deactivated ? 'italic' : null)
                 .style('opacity', 0)
-                .text(d => d.deactivated ? `! ${displayName(d.name)}` : displayName(d.name));
+                .text(labelText);
             labelEnter.merge(labelSel)
-                .text(d => d.deactivated ? `! ${displayName(d.name)}` : displayName(d.name))
+                .text(labelText)
                 .each(function (d) {
                     const text = d3.select(this);
                     text.selectAll('title').remove();

@@ -13,6 +13,7 @@
   <script src="scripts/util.js"></script>
   <script src="scripts/tooltip.js"></script>
   <script src="scripts/viz-controls.js"></script>
+  <script src="components/phone-layout.js"></script>
   <script src="scripts/data-loader.js"></script>
   <script src="scripts/aggregation.js"></script>
   <style>
@@ -186,19 +187,19 @@
       }
     }
 
-    @media (max-width:540px) {
-      .viz-grid.display-mode-0 {
-        grid-template-rows: 1fr !important;
-      }
+    .phone #container1 {
+      align-items: flex-start;
+      overflow: hidden auto;
+      -webkit-tap-highlight-color: transparent;
+    }
 
-      .viz-grid.display-mode-0 #container2,
-      .viz-grid.display-mode-0 #footnote-container {
-        display: none !important;
-      }
+    .phone #container1 .chart-wrapper,
+    .phone #container1 .chart-wrapper-inner {
+      height: auto;
+    }
 
-      .viz-grid.display-mode-0 #container1 {
-        grid-row: 1 !important;
-      }
+    .phone #chart {
+      flex: none;
     }
   </style>
 </head>
@@ -254,6 +255,8 @@
   </div>
   <div id="tooltip"></div>
   <script>
+    LB.phone.init({ controls: ['.c2-controls', '#footnote-container'] });
+    const chartContainer = document.getElementById('container1');
     const tooltip = d3.select("#tooltip");
     const DATA_BASE = (LB.config && LB.config.dataBase) || ".";
     let rawData = [];
@@ -539,7 +542,7 @@
       if (active.question === 'LiveBench') { return d3.format('.1f'); }
       return d3.format('.0f');
     }
-    let chartState = { svg: null, g: null, x: null, y: null, yAxisGroup: null, xAxisGroup: null, bgLayer: null, rowBG: null, width: 0, height: 0, margin: null, barsWin: null, barsTie: null, barsTieOverlay: null, logos: null, sizeFactor: 1, axisFS: 12, valueFS: 12, sourceFS: 12, logoWH: 24, logoWidth: 24, logoSize: 24, padding: 16, compactStyleZero: false, xDomain: [0, 1], xMin: 0, xMax: 1 };
+    let chartState = { svg: null, g: null, x: null, y: null, yAxisGroup: null, xAxisGroup: null, bgLayer: null, rowBG: null, width: 0, height: 0, margin: null, barsWin: null, barsTie: null, barsTieOverlay: null, logos: null, sizeFactor: 1, axisFS: 12, valueFS: 12, sourceFS: 12, logoWH: 24, logoSize: 24, labelWidth: 0, phone: false, data: [], untrackedSet: new Set(), deactivatedSet: new Set(), compactStyleZero: false, xDomain: [0, 1], xMin: 0, xMax: 1 };
     function barPath(x0, x1, yCenter, h, opts) {
       const o = opts || {};
       const roundStart = o.roundStart !== false;
@@ -562,7 +565,7 @@
       else { path += ` L ${x0} ${yTop}`; }
 
       if (useSlash) {
-        const slashW = h * 0.5;
+        const slashW = chartState.phone ? Math.min(h * 0.5, width) : h * 0.5;
         path += ` L ${x1} ${yTop}`;
         path += ` L ${x1 - slashW} ${yBot}`;
       } else {
@@ -593,24 +596,143 @@
       const innerPadding = Math.max(4, Math.round(4 * (sizeFactor || 1)));
       return xEnd - Math.max(defaultInset, diagonalInset + innerPadding);
     }
+    const measureContext = document.createElement('canvas').getContext('2d');
+    function measureText(text, font) {
+      measureContext.font = font;
+      return measureContext.measureText(text).width;
+    }
+    function valueLabelPlacer(x, xDomain, barHeight, logoSize, fmt) {
+      const font = '600 ' + chartState.valueFS + 'px ' + getComputedStyle(document.body).fontFamily;
+      const baseX = x(xDomain[0]);
+      return d => {
+        const xEnd = x(clampToDomain(d.total, xDomain));
+        const inside = getValueLabelX(xEnd, barHeight, chartState.sizeFactor, chartState.compactStyleZero);
+        const textWidth = measureText(fmt(d.total), font);
+        if (inside - textWidth >= baseX + 3) return { x: inside, fill: '#ffffff' };
+        return { x: xEnd + 6 + logoSize + 5 + textWidth, fill: '#333333' };
+      };
+    }
+    function labelText(id) {
+      return String(id).replace('(Thinking)', '').replace('(Preview)', '').replace('(Beta)', '').trim();
+    }
+    function isPreviewLabel(id) {
+      return id.includes('(Preview)') || id.includes('(Beta)');
+    }
+    function labelIconCount(id) {
+      return Number(chartState.untrackedSet.has(id)) + Number(chartState.deactivatedSet.has(id)) + Number(isPreviewLabel(id));
+    }
+    function labelIcons(id) {
+      const badge = title => `<span title="${title}" style="display:inline-block;width:13px;height:13px;border-radius:50%;background:#9ca3af;color:#fff;font-size:9px;font-weight:700;text-align:center;line-height:13px;">!</span>`;
+      const icons = [];
+      if (chartState.untrackedSet.has(id)) icons.push(badge('Untracked model'));
+      if (chartState.deactivatedSet.has(id)) icons.push(badge('This model got deactivated.'));
+      if (isPreviewLabel(id)) icons.push('<i class="fa-solid fa-flask fa-lg" style="color: rgb(84, 90, 160);" title="Preview model"></i>');
+      return icons;
+    }
+    function drawLabelIcons(tick, icons) {
+      tick.selectAll('foreignObject').remove();
+      if (!icons.length) return;
+      const iconSpace = icons.length * 20;
+      tick.append('foreignObject')
+        .attr('x', -9 - iconSpace)
+        .attr('y', -8)
+        .attr('width', iconSpace)
+        .attr('height', 16)
+        .style('pointer-events', 'none')
+        .append('xhtml:div')
+        .style('display', 'flex')
+        .style('align-items', 'center')
+        .style('justify-content', 'flex-start')
+        .style('gap', '4px')
+        .style('width', '100%')
+        .style('height', '100%')
+        .style('pointer-events', 'auto')
+        .html(icons.join(''));
+    }
+    function isMutedLabel(id) {
+      return chartState.untrackedSet.has(id) || chartState.deactivatedSet.has(id);
+    }
+    function labelWidth(id, text, size) {
+      return measureText(text, `${isMutedLabel(id) ? 'italic ' : ''}${size}px sans-serif`);
+    }
+    function fitPhoneLabel(id, name, maxWidth, fromEnd) {
+      const nameSize = chartState.axisFS;
+      const fits = (text, size) => labelWidth(id, text, size) <= maxWidth;
+      const shorten = (text, size) => {
+        if (fits(text, size)) return text;
+        let count = text.length - 1;
+        const cut = () => fromEnd ? '…' + text.slice(-count).trim() : text.slice(0, count).trim() + '…';
+        while (count > 1 && !fits(cut(), size)) count--;
+        return cut();
+      };
+      if (fits(name, nameSize)) return [{ text: name, size: nameSize }];
+      const words = name.split(' ');
+      const bracket = words.findIndex(word => word.startsWith('('));
+      let split = bracket > 0 && fits(words.slice(0, bracket).join(' '), nameSize) ? bracket : words.length - 1;
+      while (split > 1 && !fits(words.slice(0, split).join(' '), nameSize)) split--;
+      if (split < 1) return [{ text: shorten(name, nameSize), size: nameSize }];
+      const first = shorten(words.slice(0, split).join(' '), nameSize);
+      const rest = words.slice(split).join(' ');
+      const short = rest.replace('Default Fallback', 'fallback');
+      const options = [[rest, 10], [rest, 9.5], [short, 10], [short, 9.5]];
+      const [text, size] = options.find(([value, fontSize]) => fits(value, fontSize)) || [shorten(short, 9.5), 9.5];
+      return [{ text: first, size: nameSize }, { text, size }];
+    }
+    function phoneLabelName(id) {
+      const name = labelText(id);
+      return chartState.data.some(d => d.id !== id && labelText(d.id) === name) ? id : name;
+    }
+    function phoneLabelLines(maxWidth) {
+      const ids = chartState.data.map(d => d.id);
+      const lines = new Map();
+      const used = new Set();
+      ids.forEach(id => {
+        const name = phoneLabelName(id);
+        const room = maxWidth - labelIconCount(id) * 20;
+        const key = value => value.map(line => line.text).join(' ');
+        let fitted = fitPhoneLabel(id, name, room, false);
+        if (used.has(key(fitted))) fitted = fitPhoneLabel(id, name, room, true);
+        used.add(key(fitted));
+        lines.set(id, fitted);
+      });
+      return lines;
+    }
+    function drawPhoneLabels() {
+      const lines = phoneLabelLines(chartState.labelWidth);
+      chartState.yAxisGroup.selectAll('.tick').each(function (d) {
+        const fitted = lines.get(d);
+        if (!fitted) return;
+        const tick = d3.select(this);
+        const icons = labelIcons(d);
+        const muted = isMutedLabel(d);
+        const offsets = fitted.length > 1 ? [-6.5, 6.5] : [0];
+        tick.selectAll('.phone-label').remove();
+        fitted.forEach((line, i) => {
+          tick.append('text')
+            .attr('class', 'phone-label')
+            .attr('x', icons.length ? -13 - icons.length * 20 : -9)
+            .attr('y', offsets[i])
+            .attr('dy', '0.32em')
+            .attr('fill', 'currentColor')
+            .style('font-size', line.size + 'px')
+            .style('font-style', muted ? 'italic' : null)
+            .style('fill', muted ? '#9ca3af' : null)
+            .text(line.text)
+            .append('title').text(d);
+        });
+        drawLabelIcons(tick, icons);
+      });
+    }
     function truncateAxisLabels(maxWidth) {
       if (!chartState.yAxisGroup) { return; }
-      const untrackedSet = chartState.untrackedSet || null;
-      const deactivatedSet = chartState.deactivatedSet || null;
+      if (chartState.phone) { drawPhoneLabels(); return; }
       chartState.yAxisGroup.selectAll('.tick').each(function (d) {
         const tick = d3.select(this);
         const text = tick.select('text');
         const full = String(d);
-        const isThinking = full.includes('(Thinking)');
-        const isPreview = full.includes('(Preview)') || full.includes('(Beta)');
-        const isUntracked = !!(untrackedSet && untrackedSet.has(full));
-        const isDeactivated = !!(deactivatedSet && deactivatedSet.has(full));
-        const isMuted = isUntracked || isDeactivated;
+        const isMuted = isMutedLabel(full);
 
-        let baseText = full;
-        if (isThinking) baseText = baseText.replace('(Thinking)', '');
-        if (isPreview) baseText = baseText.replace('(Preview)', '').replace('(Beta)', '');
-        baseText = baseText.trim();
+        let baseText = labelText(full);
 
         text.text(baseText);
         text.attr('dx', 0);
@@ -618,12 +740,8 @@
         text.style('fill', isMuted ? '#9ca3af' : null);
         let currentWidth = text.node().getComputedTextLength();
 
-        let icons = [];
-        if (isUntracked) icons.push('<span title="Untracked model" style="display:inline-block;width:13px;height:13px;border-radius:50%;background:#9ca3af;color:#fff;font-size:9px;font-weight:700;text-align:center;line-height:13px;">!</span>');
-        if (isDeactivated) icons.push('<span title="This model got deactivated." style="display:inline-block;width:13px;height:13px;border-radius:50%;background:#9ca3af;color:#fff;font-size:9px;font-weight:700;text-align:center;line-height:13px;">!</span>');
-        if (isPreview) icons.push('<i class="fa-solid fa-flask fa-lg" style="color: rgb(84, 90, 160);" title="Preview model"></i>');
-
-        let iconSpace = icons.length * 20;
+        const icons = labelIcons(full);
+        const iconSpace = icons.length * 20;
 
         if (currentWidth + iconSpace > maxWidth) {
           let low = 0;
@@ -647,31 +765,46 @@
           title.text(full);
         }
 
-        tick.selectAll('foreignObject').remove();
-        if (icons.length > 0) {
-          text.attr('dx', -iconSpace - 4);
-          tick.append('foreignObject')
-            .attr('x', -9 - iconSpace)
-            .attr('y', -8)
-            .attr('width', iconSpace)
-            .attr('height', 16)
-            .style('pointer-events', 'none')
-            .append('xhtml:div')
-            .style('display', 'flex')
-            .style('align-items', 'center')
-            .style('justify-content', 'flex-start')
-            .style('gap', '4px')
-            .style('width', '100%')
-            .style('height', '100%')
-            .style('pointer-events', 'auto')
-            .html(icons.join(''));
-        }
+        if (icons.length > 0) text.attr('dx', -iconSpace - 4);
+        drawLabelIcons(tick, icons);
       });
     }
     function getBarHeight(scaleBand, sizeFactor) { const bw = scaleBand.bandwidth(); const k = .95 + .03 * (sizeFactor || 1); return Math.max(10, bw * k); }
     function createColorPattern(defs, color) { const lightColor = lighten(color, .35); const patternId = 'crossPattern-' + color.replace('#', ''); if (defs.select('#' + patternId).empty()) { const pattern = defs.append('pattern').attr('id', patternId).attr('patternUnits', 'userSpaceOnUse').attr('width', 8).attr('height', 8); pattern.append('rect').attr('width', 8).attr('height', 8).attr('fill', lightColor); pattern.append('line').attr('x1', 0).attr('y1', 0).attr('x2', 8).attr('y2', 8).attr('stroke', color).attr('stroke-width', 1.5).attr('opacity', 0.6); pattern.append('line').attr('x1', 8).attr('y1', 0).attr('x2', 0).attr('y2', 8).attr('stroke', color).attr('stroke-width', 1.5).attr('opacity', 0.6); } return 'url(#' + patternId + ')'; }
     function computeFooterMargin(containerWidth, containerHeight, sizeFactor) { const compact = window.matchMedia('(max-height:500px), (max-width:640px)').matches; const minW = 320; const minH = 240; const thrW = 640; const thrH = 500; if (compact) { const tW = Math.max(0, Math.min(1, (containerWidth - minW) / (thrW - minW))); const tH = Math.max(0, Math.min(1, (containerHeight - minH) / (thrH - minH))); const t = Math.min(tW, tH); return Math.round(5 + (24 - 5) * t); } return Math.round(70 * sizeFactor); }
+    function padRows(y) {
+      const padding = Math.max(.2, Math.min(.45, .55 - .25 * (chartState.sizeFactor || 1)));
+      return y.paddingInner(padding).paddingOuter(chartState.phone ? padding / 2 : padding);
+    }
+    function setLabelFlags(data) {
+      chartState.untrackedSet = active.question === 'ALL'
+        ? new Set()
+        : new Set(data.filter(d => d.untracked).map(d => d.id));
+      chartState.deactivatedSet = new Set(data.filter(d => d.deactivated).map(d => d.id));
+    }
+    function makeYAxis(y) {
+      const axis = d3.axisLeft(y).tickFormat(d => chartState.phone ? '' : labelText(d));
+      return chartState.phone ? axis.tickSizeOuter(0) : axis;
+    }
+    function applyPhoneLayout(data) {
+      const top = 8;
+      const bottom = 8;
+      const minRowHeight = 28;
+      const labelOffset = 13;
+      const fullHeight = Math.max(Math.floor(chartContainer.getBoundingClientRect().height), minRowHeight * data.length + top + bottom);
+      chartState.svg.style('height', fullHeight + 'px');
+      const fullWidth = Math.max(240, chartContainer.clientWidth);
+      const widest = d3.max(data, d => labelWidth(d.id, phoneLabelName(d.id), chartState.axisFS) + labelIconCount(d.id) * 20) || 0;
+      const left = Math.min(Math.ceil(widest) + labelOffset + 1, Math.round(fullWidth * .33));
+      const right = chartState.logoWH + 12;
+      chartState.margin = { top, right, bottom, left };
+      chartState.labelWidth = left - labelOffset;
+      chartState.width = fullWidth - left - right;
+      chartState.height = fullHeight - top - bottom;
+      chartState.svg.attr('width', fullWidth).attr('height', fullHeight).attr('viewBox', `0 0 ${fullWidth} ${fullHeight}`).style('width', fullWidth + 'px');
+    }
     function createChart() {
+      const phone = LB.phone.isPhone();
       const data = getTop20();
       d3.select('#chart').selectAll('*').remove();
       const c1 = document.getElementById('container1');
@@ -721,14 +854,26 @@
       axisFS = Math.max(MinAxisFontSize, Math.min(axisFS, fitFS));
       chartState.axisFS = axisFS;
       const footerH = computeFooterMargin(containerWidth, containerHeight, sizeFactor);
-      const margin = { top: 12, right: Math.max(30, containerWidth * .05), bottom: footerH, left: dynamicLeftMargin };
-      const width = containerWidth - margin.left - margin.right;
-      const maxRowsH = containerHeight - margin.top - margin.bottom;
-      const height = Math.max(180, maxRowsH);
-      const svg = d3.select('#chart').attr('width', containerWidth).attr('height', height + margin.top + margin.bottom).attr('viewBox', `0 0 ${containerWidth} ${height + margin.top + margin.bottom}`).style('width', '100%').style('height', '100%');
+      const svg = d3.select('#chart');
       chartState.svg = svg;
-      chartState.width = width;
-      chartState.height = height;
+      chartState.phone = phone;
+      chartState.data = data;
+      setLabelFlags(data);
+      if (phone) {
+        axisFS = containerWidth < containerHeight ? 11 : 12;
+        chartState.axisFS = axisFS;
+        chartState.valueFS = 11;
+        chartState.logoWH = 16;
+        applyPhoneLayout(data);
+      } else {
+        chartState.margin = { top: 12, right: Math.max(30, containerWidth * .05), bottom: footerH, left: dynamicLeftMargin };
+        chartState.width = containerWidth - chartState.margin.left - chartState.margin.right;
+        chartState.height = Math.max(180, containerHeight - chartState.margin.top - chartState.margin.bottom);
+        chartState.labelWidth = dynamicLeftMargin - logoWidth - padding - 8;
+        const fullHeight = chartState.height + chartState.margin.top + chartState.margin.bottom;
+        svg.attr('width', containerWidth).attr('height', fullHeight).attr('viewBox', `0 0 ${containerWidth} ${fullHeight}`).style('width', '100%').style('height', '100%');
+      }
+      const { margin, width, height } = chartState;
       const defs = svg.append('defs');
       const grad = defs.append('linearGradient').attr('id', 'gradBlue').attr('x1', '0%').attr('x2', '100%').attr('y1', '0%').attr('y2', '0%');
       grad.append('stop').attr('offset', '0%').attr('stop-color', '#cfe8ff');
@@ -757,11 +902,8 @@
       chartState.xMin = xDomain[0];
       chartState.xMax = xDomain[1];
       const yDomain = data.map(d => d.id);
-      const y = d3.scaleBand().domain(yDomain).range([0, height]).padding(Math.max(.2, Math.min(.45, .55 - .25 * sizeFactor)));
+      const y = padRows(d3.scaleBand().domain(yDomain).range([0, height]));
       chartState.y = y;
-      chartState.margin = margin;
-      chartState.logoWidth = logoWidth;
-      chartState.padding = padding;
       chartState.compactStyleZero = compactStyleZero;
       const clampValue = v => clampToDomain(v, xDomain);
       const baseValue = xDomain[0];
@@ -770,21 +912,18 @@
       const padGap = (step - y.bandwidth()) / 2;
       const rowIdx = d3.range(yDomain.length);
       chartState.rowBG = bgLayer.selectAll('rect.row-bg').data(rowIdx, d => d).enter().append('rect').attr('class', 'row-bg').attr('x', -margin.left).attr('y', i => y(yDomain[i]) - padGap).attr('width', width + margin.left + margin.right).attr('height', step).attr('fill', (d, i) => i % 2 ? "#f8fafc" : "#ffffff").attr('pointer-events', 'none').lower();
-      const xAxis = active.question === 'ALL' ? d3.axisBottom(x).ticks(5).tickFormat(d => d.toFixed(3)) : active.question === 'LiveBench' ? d3.axisBottom(x).tickFormat(d => d.toFixed(1)) : d3.axisBottom(x).tickFormat(d => Math.round(d));
-
-      const yAxisGen = d3.axisLeft(y).tickFormat(d => String(d).replace('(Thinking)', '').replace('(Preview)', '').replace('(Beta)', '').trim());
-      chartState.yAxisGroup = g.append('g').attr('class', 'axis axis-y').call(yAxisGen);
+      chartState.yAxisGroup = g.append('g').attr('class', 'axis axis-y').call(makeYAxis(y));
       chartState.yAxisGroup.selectAll('text').style('font-size', axisFS + 'px');
-      chartState.untrackedSet = active.question === 'ALL'
-        ? new Set()
-        : new Set(data.filter(d => d.untracked).map(d => d.id));
-      chartState.deactivatedSet = new Set(data.filter(d => d.deactivated).map(d => d.id));
-      truncateAxisLabels(margin.left - logoWidth - padding - 8);
+      truncateAxisLabels(chartState.labelWidth);
 
-      chartState.xAxisGroup = g.append('g').attr('class', 'axis axis-x').attr('transform', `translate(0,${height})`).call(xAxis);
-      chartState.xAxisGroup.selectAll('text').style('font-size', axisFS + 'px');
+      chartState.xAxisGroup = null;
+      if (!phone) {
+        const xAxis = active.question === 'ALL' ? d3.axisBottom(x).ticks(5).tickFormat(d => d.toFixed(3)) : active.question === 'LiveBench' ? d3.axisBottom(x).tickFormat(d => d.toFixed(1)) : d3.axisBottom(x).tickFormat(d => Math.round(d));
+        chartState.xAxisGroup = g.append('g').attr('class', 'axis axis-x').attr('transform', `translate(0,${height})`).call(xAxis);
+        chartState.xAxisGroup.selectAll('text').style('font-size', axisFS + 'px');
+      }
       const barH = getBarHeight(y, sizeFactor);
-      const logoSize = Math.min(barH, logoWH);
+      const logoSize = Math.min(barH, chartState.logoWH);
       chartState.logoSize = logoSize;
       const winsSel = g.selectAll('path.bar-win').data(data, d => d.id).enter().append('path').attr('class', 'bar-win').attr('d', d => barPath(baseX, x(clampValue(d.wins)), y(d.id) + y.bandwidth() / 2, barH, d.ties > 0 ? { roundStart: false, roundEnd: false, baseRadius: responsiveRadius } : { roundStart: false, baseRadius: responsiveRadius })).attr('fill', d => d.color || 'url(#gradBlue)');
       const tieSel = g.selectAll('path.bar-tie').data(data, d => d.id).enter().append('path').attr('class', 'bar-tie').attr('d', d => barPath(x(clampValue(d.wins)), x(clampValue(d.total)), y(d.id) + y.bandwidth() / 2, barH, d.wins > 0 ? { roundStart: false, baseRadius: responsiveRadius } : { baseRadius: responsiveRadius })).attr('fill', d => { if (d.ties > 0) { return d.color ? createColorPattern(defs, d.color) : ('url(#crossPattern)'); } return d.color ? lighten(d.color, .35) : 'url(#gradBlueTie)'; });
@@ -803,7 +942,8 @@
         this._h = barH;
       });
       const fmt = getValueFormatter();
-      g.selectAll('text.value').data(data, d => d.id).enter().append('text').attr('class', 'value').attr('x', d => getValueLabelX(x(clampValue(d.total)), barH, sizeFactor, compactStyleZero)).attr('y', d => y(d.id) + y.bandwidth() / 2).attr('dominant-baseline', 'central').attr('text-anchor', 'end').attr('font-size', chartState.valueFS + 'px').attr('font-weight', '600').attr('fill', '#ffffff').text(d => fmt(d.total));
+      const placeLabel = valueLabelPlacer(x, xDomain, barH, logoSize, fmt);
+      g.selectAll('text.value').data(data, d => d.id).enter().append('text').attr('class', 'value').attr('x', d => placeLabel(d).x).attr('y', d => y(d.id) + y.bandwidth() / 2).attr('dominant-baseline', 'central').attr('text-anchor', 'end').attr('font-size', chartState.valueFS + 'px').attr('font-weight', '600').attr('fill', d => placeLabel(d).fill).text(d => fmt(d.total));
       g.selectAll('image.logo').data(data, d => d.id).enter().append('image').attr('class', 'logo').attr('x', d => x(clampValue(d.total)) + 6).attr('y', d => y(d.id) + (y.bandwidth() - logoSize) / 2).attr('width', logoSize).attr('height', logoSize).attr('href', d => d.logo).attr('xlink:href', d => d.logo);
       chartState.logos = g.selectAll('image.logo');
 
@@ -823,57 +963,61 @@
 
       updateHighlight(data, false);
 
-      const hoverSel = g.selectAll('.bar-win,.bar-tie');
-      hoverSel.on('mousemove', (event, d) => {
+      bindBarHover();
+    }
+    function bindBarHover() {
+      chartState.g.selectAll('.bar-win,.bar-tie').on('mousemove', (event, d) => {
         if (highlightMode && !highlightPaused && d.id !== highlightMode) return;
-        let html = '';
-        if (active.question === 'ALL') {
-          const rawEntry = rawData.find(r => String(r.model || '').trim() === d.model);
-          const lmaScore = rawEntry ? parseNum(rawEntry.lma) : 0;
-          const aaScore = rawEntry ? parseNum(rawEntry.aa) : 0;
-          const lbScore = rawEntry ? parseNum(rawEntry.lb) : 0;
+        showTooltip(event, d);
+      }).on('mouseleave', hideTooltip);
+    }
+    function showTooltip(event, d) {
+      tooltip.html(tooltipHtml(d)).style('opacity', 1);
+      LB.tooltip.position(tooltip, event, { offsetY: -28 });
+    }
+    function hideTooltip() {
+      tooltip.style('opacity', 0);
+    }
+    function rowAt(event) {
+      const { y, g, data } = chartState;
+      if (!g || !data || !data.length) return null;
+      const gap = (y.step() - y.bandwidth()) / 2;
+      const offset = d3.pointer(event, g.node())[1] - y(data[0].id) + gap;
+      return data[Math.floor(offset / y.step())] || null;
+    }
+    function tooltipHtml(d) {
+      const heading = `<div style="text-align:center;margin-bottom:4px;"><b>${d.name || d.id}</b>${modelToOrg[d.model] ? '<br><span style="font-size:0.9em;">' + modelToOrg[d.model] + '</span>' : ''}</div>`;
+      const scoreRow = (label, value) => `<tr><td style="text-align:left;padding:2px 8px 2px 0;">${label}</td><td style="text-align:right;padding:2px 0;">${value}</td></tr>`;
+      let html = heading + `<table style="width:100%;margin-top:4px;border-spacing:0;">`;
+      if (active.question === 'ALL') {
+        const rawEntry = rawData.find(r => String(r.model || '').trim() === d.model);
+        const lmaScore = rawEntry ? parseNum(rawEntry.lma) : 0;
+        const aaScore = rawEntry ? parseNum(rawEntry.aa) : 0;
+        const lbScore = rawEntry ? parseNum(rawEntry.lb) : 0;
 
-          const est = d.estimates || {};
-          const lmaCell = renderScoreCell(d.model, 'lma', lmaScore, v => Math.round(v), est.lma);
-          const aaCell = renderScoreCell(d.model, 'aa', aaScore, v => v.toFixed(1), est.aa);
-          const lbCell = renderScoreCell(d.model, 'lb', lbScore, v => v.toFixed(1), est.lb);
-          const anyUntracked = lmaCell.untracked || aaCell.untracked || lbCell.untracked;
-          const anyEstimated = lmaCell.estimated || aaCell.estimated || lbCell.estimated;
+        const est = d.estimates || {};
+        const lmaCell = renderScoreCell(d.model, 'lma', lmaScore, v => Math.round(v), est.lma);
+        const aaCell = renderScoreCell(d.model, 'aa', aaScore, v => v.toFixed(1), est.aa);
+        const lbCell = renderScoreCell(d.model, 'lb', lbScore, v => v.toFixed(1), est.lb);
+        const cells = [lmaCell, aaCell, lbCell];
 
-          html = `<div style="text-align:center;margin-bottom:4px;"><b>${d.name || d.id}</b>${modelToOrg[d.model] ? '<br><span style="font-size:0.9em;">' + modelToOrg[d.model] + '</span>' : ''}</div>`;
-          html += `<table style="width:100%;margin-top:4px;border-spacing:0;">`;
-          html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">LMArena</td><td style="text-align:right;padding:2px 0;">${lmaCell.html}</td></tr>`;
-          html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">Artificial Analysis</td><td style="text-align:right;padding:2px 0;">${aaCell.html}</td></tr>`;
-          html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">LiveBench</td><td style="text-align:right;padding:2px 0;">${lbCell.html}</td></tr>`;
-          html += `</table>`;
-          if (lbCell.html !== '-' && !lbCell.estimated) html += LB.liveBench.noteHtml(viewDate);
-          if (aaCell.html !== '-') html += LB.aaIndex.noteHtml(viewDate);
-          if (aaCell.pendingRescore) html += LB.aaIndex.pendingNoteHtml(aaCell.pendingRescore);
-          if (anyUntracked) html += LB.tooltip.disclaimerHtml;
-          if (anyEstimated) {
-            html += LB.tooltip.estimatedDisclaimerHtml;
-          }
-          if (d.deactivated) {
-            html += LB.tooltip.deactivatedDisclaimerHtml;
-          }
-        } else {
-          const scoreHtml = LB.tooltip.singleScoreHtml(d, fmt(d.total));
-          const versionHtml = active.question === 'Artificial Analysis' ? LB.aaIndex.label(d.aaVersion, viewDate) : '';
-          html = `<div style="text-align:center;margin-bottom:4px;"><b>${d.name || d.id}</b>${modelToOrg[d.model] ? '<br><span style="font-size:0.9em;">' + modelToOrg[d.model] + '</span>' : ''}</div>`;
-          html += `<table style="width:100%;margin-top:4px;border-spacing:0;">`;
-          html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">${active.question}</td><td style="text-align:right;padding:2px 0;">${scoreHtml}${versionHtml}</td></tr>`;
-          html += `</table>`;
-          if (active.question === 'LiveBench') html += LB.liveBench.noteHtml(viewDate);
-          if (active.question === 'Artificial Analysis') html += LB.aaIndex.noteHtml(viewDate);
-          if (d.aaPending) html += LB.aaIndex.pendingNoteHtml(d.aaVersion);
-          if (d.untracked) html += LB.tooltip.untrackedSingleDisclaimerHtml;
-          if (d.deactivated) {
-            html += LB.tooltip.deactivatedDisclaimerHtml;
-          }
-        }
-        tooltip.html(html).style('opacity', 1);
-        LB.tooltip.position(tooltip, event, { offsetY: -28 });
-      }).on('mouseleave', () => { tooltip.style('opacity', 0); });
+        html += scoreRow('LMArena', lmaCell.html) + scoreRow('Artificial Analysis', aaCell.html) + scoreRow('LiveBench', lbCell.html) + '</table>';
+        if (lbCell.html !== '-' && !lbCell.estimated) html += LB.liveBench.noteHtml(viewDate);
+        if (aaCell.html !== '-') html += LB.aaIndex.noteHtml(viewDate);
+        if (aaCell.pendingRescore) html += LB.aaIndex.pendingNoteHtml(aaCell.pendingRescore);
+        if (cells.some(cell => cell.untracked)) html += LB.tooltip.disclaimerHtml;
+        if (cells.some(cell => cell.estimated)) html += LB.tooltip.estimatedDisclaimerHtml;
+      } else {
+        const scoreHtml = LB.tooltip.singleScoreHtml(d, getValueFormatter()(d.total));
+        const versionHtml = active.question === 'Artificial Analysis' ? LB.aaIndex.label(d.aaVersion, viewDate) : '';
+        html += scoreRow(active.question, scoreHtml + versionHtml) + '</table>';
+        if (active.question === 'LiveBench') html += LB.liveBench.noteHtml(viewDate);
+        if (active.question === 'Artificial Analysis') html += LB.aaIndex.noteHtml(viewDate);
+        if (d.aaPending) html += LB.aaIndex.pendingNoteHtml(d.aaVersion);
+        if (d.untracked) html += LB.tooltip.untrackedSingleDisclaimerHtml;
+      }
+      if (d.deactivated) html += LB.tooltip.deactivatedDisclaimerHtml;
+      return html;
     }
     function updateHighlight(data, animate) {
       if (!chartState.svg) return;
@@ -951,6 +1095,15 @@
       const g = chartState.g || chartState.svg.select('g');
       const responsiveRadius = chartState.barRadius || 8;
       const newDomain = data.map(d => d.id);
+      chartState.data = data;
+      setLabelFlags(data);
+      if (chartState.phone) {
+        applyPhoneLayout(data);
+        g.selectAll('text.value, image.logo, rect.row-bg').interrupt().attr('opacity', 1);
+        x.range([0, chartState.width]);
+        y.range([0, chartState.height]);
+        g.transition().duration(700).attr('transform', `translate(${chartState.margin.left},${chartState.margin.top})`);
+      }
       const newXDomain = getXDomain();
       const prevXDomain = chartState.xDomain || x.domain();
       const domainChanged = !prevXDomain || prevXDomain[0] !== newXDomain[0] || prevXDomain[1] !== newXDomain[1];
@@ -969,21 +1122,16 @@
         chartState.xAxisGroup.selectAll('text').style('font-size', chartState.axisFS + 'px');
       }
       y.domain(newDomain);
-      y.padding(Math.max(.2, Math.min(.45, .55 - .25 * (chartState.sizeFactor || 1))));
+      padRows(y);
 
-      const yAxisGen = d3.axisLeft(y).tickFormat(d => String(d).replace('(Thinking)', '').replace('(Preview)', '').replace('(Beta)', '').trim());
-      chartState.untrackedSet = active.question === 'ALL'
-        ? new Set()
-        : new Set(data.filter(d => d.untracked).map(d => d.id));
-      chartState.deactivatedSet = new Set(data.filter(d => d.deactivated).map(d => d.id));
-      chartState.yAxisGroup.transition().duration(700).call(yAxisGen).on('end', function () { truncateAxisLabels(chartState.margin.left - (chartState.logoWidth || 24) - (chartState.padding || 16) - 8); }).selection().selectAll('text').style('font-size', chartState.axisFS + 'px');
-      truncateAxisLabels(chartState.margin.left - (chartState.logoWidth || 24) - (chartState.padding || 16) - 8);
+      chartState.yAxisGroup.transition().duration(700).call(makeYAxis(y)).on('end', function () { if (!chartState.phone) truncateAxisLabels(chartState.labelWidth); }).selection().selectAll('text:not(.phone-label)').style('font-size', chartState.axisFS + 'px');
+      truncateAxisLabels(chartState.labelWidth);
 
       const idx = d3.range(newDomain.length);
       const bg = chartState.bgLayer.selectAll('rect.row-bg').data(idx, d => d);
       bg.join(
         enter => enter.append('rect').attr('class', 'row-bg').attr('x', -chartState.margin.left).attr('y', i => y(newDomain[i]) - ((y.step() - y.bandwidth()) / 2)).attr('width', chartState.width + chartState.margin.left + chartState.margin.right).attr('height', y.step()).attr('fill', (d, i) => i % 2 ? "#f8fafc" : "#ffffff").attr('opacity', 0).transition().duration(700).attr('opacity', 1),
-        update => update.attr('fill', (d, i) => i % 2 ? "#f8fafc" : "#ffffff").transition().duration(700).attr('y', i => y(newDomain[i]) - ((y.step() - y.bandwidth()) / 2)).attr('height', y.step()),
+        update => update.attr('fill', (d, i) => i % 2 ? "#f8fafc" : "#ffffff").transition().duration(700).attr('x', -chartState.margin.left).attr('width', chartState.width + chartState.margin.left + chartState.margin.right).attr('y', i => y(newDomain[i]) - ((y.step() - y.bandwidth()) / 2)).attr('height', y.step()),
         exit => exit.transition().duration(500).attr('opacity', 0).remove()
       );
       chartState.bgLayer.lower();
@@ -1108,10 +1256,11 @@
         });
       chartState.barsTie = chartState.svg.select('g').selectAll('path.bar-tie');
       const fmt = getValueFormatter();
+      const placeLabel = valueLabelPlacer(x, chartState.xDomain, barHNow, logoSize, fmt);
       const values = chartState.svg.select('g').selectAll('text.value').data(data, d => d.id);
       values.join(
-        enter => enter.append('text').attr('class', 'value').attr('x', d => getValueLabelX(x(clampValue(d.total)), barHNow, chartState.sizeFactor || 1, chartState.compactStyleZero)).attr('y', d => y(d.id) + y.bandwidth() / 2).attr('dominant-baseline', 'central').attr('text-anchor', 'end').attr('font-size', (chartState.valueFS || 12) + 'px').attr('font-weight', '600').attr('fill', '#ffffff').attr('opacity', 0).text(d => fmt(d.total)).transition().duration(700).attr('opacity', 1),
-        update => update.transition().duration(700).attr('x', d => getValueLabelX(x(clampValue(d.total)), barHNow, chartState.sizeFactor || 1, chartState.compactStyleZero)).attr('y', d => y(d.id) + y.bandwidth() / 2).attr('dominant-baseline', 'central').tween('text', function (d) {
+        enter => enter.append('text').attr('class', 'value').attr('x', d => placeLabel(d).x).attr('y', d => y(d.id) + y.bandwidth() / 2).attr('dominant-baseline', 'central').attr('text-anchor', 'end').attr('font-size', (chartState.valueFS || 12) + 'px').attr('font-weight', '600').attr('fill', d => placeLabel(d).fill).attr('opacity', 0).text(d => fmt(d.total)).transition().duration(700).attr('opacity', 1),
+        update => update.transition().duration(700).attr('x', d => placeLabel(d).x).attr('fill', d => placeLabel(d).fill).attr('y', d => y(d.id) + y.bandwidth() / 2).attr('dominant-baseline', 'central').tween('text', function (d) {
           const that = d3.select(this);
           const parseNum = v => +String(v).replace(/[^0-9eE+.-]/g, '');
           const start = parseNum(that.text());
@@ -1135,59 +1284,17 @@
       if (chartState.yAxisGroup) chartState.yAxisGroup.raise();
       if (chartState.xAxisGroup) chartState.xAxisGroup.raise();
 
-      const hoverSel = chartState.svg.select('g').selectAll('.bar-win,.bar-tie');
-      hoverSel.on('mousemove', (event, d) => {
-        if (highlightMode && !highlightPaused && d.id !== highlightMode) return;
-        let html = '';
-        if (active.question === 'ALL') {
-          const rawEntry = rawData.find(r => String(r.model || '').trim() === d.model);
-          const lmaScore = rawEntry ? parseNum(rawEntry.lma) : 0;
-          const aaScore = rawEntry ? parseNum(rawEntry.aa) : 0;
-          const lbScore = rawEntry ? parseNum(rawEntry.lb) : 0;
-
-          const est = d.estimates || {};
-          const lmaCell = renderScoreCell(d.model, 'lma', lmaScore, v => Math.round(v), est.lma);
-          const aaCell = renderScoreCell(d.model, 'aa', aaScore, v => v.toFixed(1), est.aa);
-          const lbCell = renderScoreCell(d.model, 'lb', lbScore, v => v.toFixed(1), est.lb);
-          const anyUntracked = lmaCell.untracked || aaCell.untracked || lbCell.untracked;
-          const anyEstimated = lmaCell.estimated || aaCell.estimated || lbCell.estimated;
-
-          html = `<div style="text-align:center;margin-bottom:4px;"><b>${d.name || d.id}</b>${modelToOrg[d.model] ? '<br><span style="font-size:0.9em;">' + modelToOrg[d.model] + '</span>' : ''}</div>`;
-          html += `<table style="width:100%;margin-top:4px;border-spacing:0;">`;
-          html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">LMArena</td><td style="text-align:right;padding:2px 0;">${lmaCell.html}</td></tr>`;
-          html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">Artificial Analysis</td><td style="text-align:right;padding:2px 0;">${aaCell.html}</td></tr>`;
-          html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">LiveBench</td><td style="text-align:right;padding:2px 0;">${lbCell.html}</td></tr>`;
-          html += `</table>`;
-          if (lbCell.html !== '-' && !lbCell.estimated) html += LB.liveBench.noteHtml(viewDate);
-          if (aaCell.html !== '-') html += LB.aaIndex.noteHtml(viewDate);
-          if (aaCell.pendingRescore) html += LB.aaIndex.pendingNoteHtml(aaCell.pendingRescore);
-          if (anyUntracked) html += LB.tooltip.disclaimerHtml;
-          if (anyEstimated) {
-            html += LB.tooltip.estimatedDisclaimerHtml;
-          }
-          if (d.deactivated) {
-            html += LB.tooltip.deactivatedDisclaimerHtml;
-          }
-        } else {
-          const scoreHtml = LB.tooltip.singleScoreHtml(d, fmt(d.total));
-          const versionHtml = active.question === 'Artificial Analysis' ? LB.aaIndex.label(d.aaVersion, viewDate) : '';
-          html = `<div style="text-align:center;margin-bottom:4px;"><b>${d.name || d.id}</b>${modelToOrg[d.model] ? '<br><span style="font-size:0.9em;">' + modelToOrg[d.model] + '</span>' : ''}</div>`;
-          html += `<table style="width:100%;margin-top:4px;border-spacing:0;">`;
-          html += `<tr><td style="text-align:left;padding:2px 8px 2px 0;">${active.question}</td><td style="text-align:right;padding:2px 0;">${scoreHtml}${versionHtml}</td></tr>`;
-          html += `</table>`;
-          if (active.question === 'LiveBench') html += LB.liveBench.noteHtml(viewDate);
-          if (active.question === 'Artificial Analysis') html += LB.aaIndex.noteHtml(viewDate);
-          if (d.aaPending) html += LB.aaIndex.pendingNoteHtml(d.aaVersion);
-          if (d.untracked) html += LB.tooltip.untrackedSingleDisclaimerHtml;
-          if (d.deactivated) {
-            html += LB.tooltip.deactivatedDisclaimerHtml;
-          }
-        }
-        tooltip.html(html).style('opacity', 1);
-        LB.tooltip.position(tooltip, event, { offsetY: -28 });
-      }).on('mouseleave', () => { tooltip.style('opacity', 0); });
+      bindBarHover();
       updateHighlight(data, true);
     }
+    chartContainer.addEventListener('click', event => {
+      if (!chartState.phone) return;
+      const row = rowAt(event);
+      if (row) showTooltip(event, row);
+      else hideTooltip();
+    });
+    chartContainer.addEventListener('scroll', hideTooltip, { passive: true });
+    LB.phone.onTapAway('#container1', hideTooltip);
     let resizeTimeout;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimeout);

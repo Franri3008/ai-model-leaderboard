@@ -96,6 +96,22 @@
       .mfc-panel { right: 60px; width: calc(100vw - 76px); }
       .mfc-bubble { width: 38px; height: 38px; font-size: 15px; right: 10px; }
     }
+
+    .mfc-panel.mfc-inline {
+      position: static;
+      transform: none;
+      width: 100%;
+      max-width: none;
+      max-height: none;
+      opacity: 1;
+      pointer-events: auto;
+      transition: none;
+    }
+    .mfc-inline .mfc-search { font-size: 16px; padding: 10px 12px; }
+    .mfc-inline .mfc-list { overflow: visible; }
+    .mfc-inline .mfc-item { font-size: 14px; min-height: 40px; box-sizing: border-box; }
+    .mfc-inline .mfc-item input { width: 18px; height: 18px; }
+    .mfc-inline .mfc-toggle-all { min-height: 40px; font-size: 14px; letter-spacing: 0; }
   `;
 
   function escAttr(s) { return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
@@ -107,6 +123,27 @@
   let activityTimer = null;
   let mounted = false;
   let uiDisabled = false;
+  let inlineTarget = null;
+
+  function applyInline() {
+    if (!mounted) return;
+    close();
+    const inline = !!inlineTarget;
+    bubble.style.display = inline ? 'none' : '';
+    panel.classList.toggle('mfc-inline', inline);
+    panel.setAttribute('role', inline ? 'group' : 'dialog');
+    (inlineTarget || document.body).appendChild(panel);
+  }
+
+  function mountInline(target) {
+    inlineTarget = target;
+    applyInline();
+  }
+
+  function unmountInline() {
+    inlineTarget = null;
+    applyInline();
+  }
 
   function isUiEnabled() {
     try {
@@ -291,6 +328,7 @@
       buildDOM();
       attachEvents();
       mounted = true;
+      if (inlineTarget) applyInline();
     }
     refresh();
   }
@@ -306,6 +344,6 @@
       syncCheckboxes();
       notify();
     },
-    open, close
+    open, close, mountInline, unmountInline
   };
 })(window);
