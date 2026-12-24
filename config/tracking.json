@@ -93,7 +93,7 @@
         "lma_lookup": "Gemini 4 Argon (High)",
         "aa_lookup": "Gemini 4 Argon (high)",
         "aa_slug": "gemini-4-argon",
-        "lb_lookup": "Gemini 4 Argon",
+        "lb_lookup": null,
         "scatter_default": 1,
         "cost_output": 10
     },
@@ -107,7 +107,7 @@
         "lma_lookup": "Gemini 3.8 Flash (High)",
         "aa_lookup": "Gemini 3.8 Flash (high)",
         "aa_slug": "gemini-3-8-flash",
-        "lb_lookup": "Gemini 3.8 Flash",
+        "lb_lookup": null,
         "scatter_default": 1,
         "cost_output": 3.75
     },
@@ -163,7 +163,7 @@
         "lma_lookup": "Gemma 4 31B",
         "aa_lookup": "Gemma 4 31B",
         "aa_slug": "gemma-4-31b",
-        "lb_lookup": "Gemma 4 31B",
+        "lb_lookup": null,
         "scatter_default": 1,
         "cost_output": 0.4
     },
@@ -331,7 +331,7 @@
         "lma_lookup": "Claude Fable 5.1 (Max)",
         "aa_lookup": "Claude Fable 5.1 (max with fallback)",
         "aa_slug": "claude-fable-5-1",
-        "lb_lookup": "Claude Fable 5.1",
+        "lb_lookup": null,
         "scatter_default": 1,
         "deactivated": 0,
         "cost_output": 50
@@ -512,7 +512,7 @@
         "lma_lookup": "GPT-6.2 Astra (Max)",
         "aa_lookup": "GPT-6.2 Astra (Max)",
         "aa_slug": "gpt-6-2-astra",
-        "lb_lookup": "GPT-6.2 Astra",
+        "lb_lookup": null,
         "scatter_default": 1,
         "cost_output": 40
     },
@@ -554,7 +554,7 @@
         "lma_lookup": "GPT-6.1 Sol (Max)",
         "aa_lookup": "GPT-6.1 Sol (max)",
         "aa_slug": "gpt-6-1-sol",
-        "lb_lookup": "GPT-6.1 Sol",
+        "lb_lookup": null,
         "scatter_default": 1,
         "cost_output": 10
     },
@@ -582,7 +582,7 @@
         "lma_lookup": "GPT-6 Astra (Max)",
         "aa_lookup": "GPT-6 Astra (max)",
         "aa_slug": "gpt-6-astra",
-        "lb_lookup": "GPT-6 Astra",
+        "lb_lookup": null,
         "scatter_default": 1,
         "cost_output": 50
     },
@@ -610,7 +610,7 @@
         "lma_lookup": "GPT-5.6 Terra (xHigh)",
         "aa_lookup": "GPT-5.6 Terra (max)",
         "aa_slug": "gpt-5-6-terra",
-        "lb_lookup": "GPT-5.6 Terra",
+        "lb_lookup": null,
         "scatter_default": 1,
         "cost_output": 12
     },
@@ -1054,7 +1054,7 @@
         "lma_lookup": "Grok 4.6 (High)",
         "aa_lookup": "Grok 4.6 (xhigh)",
         "aa_slug": "grok-4-6-xhigh",
-        "lb_lookup": "Grok 4.6",
+        "lb_lookup": null,
         "scatter_default": 1,
         "cost_output": 6.0
     },
@@ -1469,7 +1469,7 @@
         "lma_lookup": "Kimi K3 (Max)",
         "aa_lookup": null,
         "aa_slug": "kimi-k3",
-        "lb_lookup": "Kimi K3",
+        "lb_lookup": null,
         "cost_output": 15
     },
     {
@@ -1577,7 +1577,7 @@
         "lma_lookup": "Step 5 Preview",
         "aa_lookup": "Step 5 Preview",
         "aa_slug": "step-5",
-        "lb_lookup": "Step 5 (Preview)",
+        "lb_lookup": null,
         "scatter_default": 1,
         "cost_output": 2.7
     }
