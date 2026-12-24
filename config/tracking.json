@@ -916,7 +916,7 @@
         "lma_lookup": "qwen3.8-max",
         "aa_lookup": "Qwen3.8 Max",
         "aa_slug": "qwen3-8-max",
-        "lb_lookup": "Qwen3.8 Max",
+        "lb_lookup": null,
         "scatter_default": 1,
         "cost_output": 6
     },
@@ -1440,7 +1440,7 @@
         "geo": "China",
         "os": 1,
         "release_date": "2026-12-22",
-        "lma_lookup": null,
+        "lma_lookup": "Kimi K3.2 Flash (Max)",
         "aa_lookup": "Kimi K3.2 Flash (Max)",
         "aa_slug": "kimi-k3-2-flash",
         "lb_lookup": null,
